@@ -1,0 +1,232 @@
+name: Vickxx Reels AI
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_subject:
+        description: "Short topic or title for the reel"
+        required: true
+        type: string
+
+      video_script:
+        description: "Your own Tamil script. It is used exactly as entered."
+        required: true
+        type: string
+
+      video_terms:
+        description: "English Pexels stock-footage search keywords, comma-separated"
+        required: true
+        type: string
+
+      voice_name:
+        description: "Edge TTS voice name"
+        required: true
+        default: "ta-IN-ValluvarNeural"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate-reel:
+    name: Generate vertical Tamil reel
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install FFmpeg
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Install project dependencies
+        run: |
+          set -euo pipefail
+          uv sync --frozen --no-dev
+
+      - name: Create config.toml and configure providers
+        env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ ! -f config.example.toml ]; then
+            echo "::error::config.example.toml is missing from the repository root."
+            exit 1
+          fi
+
+          cp config.example.toml config.toml
+
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          api_key = os.environ.get("PEXELS_API_KEY", "").strip()
+
+          if not api_key:
+              raise SystemExit(
+                  "::error::Missing repository secret PEXELS_API_KEY. "
+                  "Add it under Settings > Secrets and variables > Actions."
+              )
+
+          config_path = Path("config.toml")
+          config = config_path.read_text(encoding="utf-8")
+
+          def replace_setting(text, key, value):
+              pattern = rf"(?m)^(\s*{re.escape(key)}\s*=\s*).*$"
+              updated, count = re.subn(
+                  pattern,
+                  lambda match: match.group(1) + value,
+                  text,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit(
+                      f"::error::Could not find the expected {key} setting "
+                      "in config.example.toml."
+                  )
+              return updated
+
+          config = replace_setting(
+              config,
+              "pexels_api_keys",
+              "[" + json.dumps(api_key) + "]",
+          )
+
+          config = replace_setting(
+              config,
+              "tts_server",
+              '"edge"',
+          )
+
+          config = replace_setting(
+              config,
+              "subtitle_provider",
+              '"edge"',
+          )
+
+          config_path.write_text(config, encoding="utf-8")
+
+          print("config.toml created.")
+          print("Pexels API key loaded from GitHub Secrets.")
+          print("Edge TTS and Edge subtitles configured.")
+          PY
+
+      - name: Verify CLI batch support
+        run: |
+          set -euo pipefail
+          uv run --no-sync python cli.py --help
+
+      - name: Build exact-script batch manifest
+        env:
+          VIDEO_SUBJECT: ${{ inputs.video_subject }}
+          VIDEO_SCRIPT: ${{ inputs.video_script }}
+          VIDEO_TERMS: ${{ inputs.video_terms }}
+          VOICE_NAME: ${{ inputs.voice_name }}
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          subject = os.environ["VIDEO_SUBJECT"]
+          script = os.environ["VIDEO_SCRIPT"]
+          terms = os.environ["VIDEO_TERMS"]
+          voice = os.environ["VOICE_NAME"]
+
+          if not subject.strip():
+              raise SystemExit("::error::video_subject cannot be blank.")
+
+          if not script.strip():
+              raise SystemExit("::error::video_script cannot be blank.")
+
+          if not terms.strip():
+              raise SystemExit("::error::video_terms cannot be blank.")
+
+          if not voice.strip():
+              raise SystemExit("::error::voice_name cannot be blank.")
+
+          task = {
+              "video_subject": subject,
+              "video_script": script,
+              "video_terms": terms,
+              "video_source": "pexels",
+              "video_aspect": "9:16",
+              "voice_name": voice,
+              "bgm_type": "random",
+              "bgm_volume": 0.2,
+              "subtitle_enabled": True
+          }
+
+          manifest = [task]
+
+          Path("vickxx-reel-task.json").write_text(
+              json.dumps(
+                  manifest,
+                  ensure_ascii=False,
+                  indent=2
+              ) + "\n",
+              encoding="utf-8"
+          )
+
+          print("Batch manifest created.")
+          print("The supplied script is passed directly without LLM rewriting.")
+          PY
+
+      - name: Generate reel with CLI
+        run: |
+          set -euo pipefail
+          uv run --no-sync python cli.py \
+            --batch-file vickxx-reel-task.json \
+            --stop-at video
+
+      - name: Check final MP4 output
+        run: |
+          set -euo pipefail
+
+          if [ ! -d storage/tasks ]; then
+            echo "::error::The storage/tasks output directory was not created."
+            exit 1
+          fi
+
+          mapfile -t videos < <(
+            find storage/tasks \
+              -type f \
+              -name 'final-*.mp4' \
+              -print 2>/dev/null | sort
+          )
+
+          if [ "${#videos[@]}" -eq 0 ]; then
+            echo "::error::No final MP4 found under storage/tasks."
+            exit 1
+          fi
+
+          printf 'Generated MP4 files:\n'
+          printf '%s\n' "${videos[@]}"
+
+      - name: Upload Vickxx reel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vickxx-reel
+          path: storage/tasks/*/final-*.mp4
+          if-no-files-found: error
+          retention-days: 7
