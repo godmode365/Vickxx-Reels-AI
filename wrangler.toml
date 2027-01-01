@@ -1,0 +1,3 @@
+name = "vickxx-reels-api"
+main = "worker/index.js"
+compatibility_date = "2027-01-01"
