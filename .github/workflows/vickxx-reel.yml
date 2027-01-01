@@ -1,5 +1,4 @@
 name: Vickxx Reel Generator
-
 on:
   workflow_dispatch:
     inputs:
@@ -25,10 +24,8 @@ on:
         required: false
         default: "false"
         type: string
-
 permissions:
   contents: read
-
 jobs:
   generate-reel:
     runs-on: ubuntu-latest
@@ -36,90 +33,76 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
-
       - name: Install FFmpeg and Tamil font
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core
-
           mkdir -p resource/fonts
-
           FONT=$(find /usr/share/fonts -iname "*NotoSansTamil*Bold*.ttf" | head -n 1)
           if [ -z "$FONT" ]; then
             FONT=$(find /usr/share/fonts -iname "*NotoSansTamil*.ttf" | head -n 1)
           fi
-
           echo "Tamil font: $FONT"
           test -n "$FONT"
           cp "$FONT" resource/fonts/NotoSansTamil-Bold.ttf
           ls -lh resource/fonts/NotoSansTamil-Bold.ttf
-
       - name: Install project dependencies
         run: uv sync --frozen --no-dev
-
       - name: Create Pixabay configuration
         env:
-          PIXABAY_API_KEY: \${{ secrets.PIXABAY_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           if [ -z "$PIXABAY_API_KEY" ]; then
             echo "::error::PIXABAY_API_KEY secret is missing."
             exit 1
           fi
-
           cp config.example.toml config.toml
-
           python - <<'PY'
+          import json
           import os
-          import re
           from pathlib import Path
 
-          p = Path("config.toml")
-          config = p.read_text(encoding="utf-8")
-          key = os.environ["PIXABAY_API_KEY"].replace("\\", "\\\\").replace('"', '\\"')
+          path = Path("config.toml")
+          lines = path.read_text(encoding="utf-8").splitlines()
+          key = os.environ["PIXABAY_API_KEY"]
+          found_key = False
+          found_subtitle = False
 
-          config, n = re.subn(
-              r"(?m)^\s*pixabay_api_keys\s*=.*$",
-              f'pixabay_api_keys = ["{key}"]',
-              config,
-              count=1
-          )
-          if n != 1:
+          for index, line in enumerate(lines):
+              stripped = line.strip()
+              if stripped.startswith("pixabay_api_keys") and "=" in stripped:
+                  lines[index] = "pixabay_api_keys = " + json.dumps([key], ensure_ascii=False)
+                  found_key = True
+              elif stripped.startswith("subtitle_provider") and "=" in stripped:
+                  lines[index] = 'subtitle_provider = "edge"'
+                  found_subtitle = True
+
+          if not found_key:
               raise SystemExit("Could not find pixabay_api_keys in config.example.toml.")
-
-          config, _ = re.subn(
-              r'(?m)^\s*subtitle_provider\s*=.*$',
-              'subtitle_provider = "edge"',
-              config,
-              count=1
-          )
-
-          p.write_text(config, encoding="utf-8")
-          print("Pixabay configuration created.")
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("Pixabay configuration created and TOML-escaped safely.")
+          print("Subtitle provider setting updated:", found_subtitle)
           PY
-
       - name: Create reel batch JSON
         env:
-          VIDEO_SUBJECT: \${{ inputs.video_subject }}
-          VIDEO_SCRIPT: \${{ inputs.video_script }}
-          VIDEO_TERMS: \${{ inputs.video_terms }}
-          VOICE_NAME: \${{ inputs.voice_name }}
-          YOUTUBE_MODE: \${{ inputs.youtube_mode }}
+          VIDEO_SUBJECT: ${{ inputs.video_subject }}
+          VIDEO_SCRIPT: ${{ inputs.video_script }}
+          VIDEO_TERMS: ${{ inputs.video_terms }}
+          VOICE_NAME: ${{ inputs.voice_name }}
+          YOUTUBE_MODE: ${{ inputs.youtube_mode }}
         run: |
           python - <<'PY'
           import json
           import os
           from pathlib import Path
 
-          youtube_mode = os.environ.get("YOUTUBE_MODE", "false").lower() == "true"
-
+          youtube_mode = os.environ.get("YOUTUBE_MODE", "false").strip().lower() == "true"
           task = {
               "video_subject": os.environ["VIDEO_SUBJECT"],
               "video_script": os.environ["VIDEO_SCRIPT"],
@@ -134,34 +117,29 @@ jobs:
               "font_size": 54,
               "stroke_width": 2
           }
-
           Path("vickxx-reel-task.json").write_text(
               json.dumps([task], ensure_ascii=False, separators=(",", ":")) + "\n",
               encoding="utf-8"
           )
-
           print("YouTube voice-only mode:", youtube_mode)
           print("Subtitles enabled:", task["subtitle_enabled"])
           print("BGM type:", task["bgm_type"])
           print("Batch manifest created successfully.")
           PY
-
       - name: Generate vertical reel
         run: |
           uv run --no-sync python cli.py \
             --batch-file vickxx-reel-task.json \
             --stop-at video
-
       - name: Check generated MP4
         run: |
           shopt -s nullglob
           videos=(storage/tasks/*/final-*.mp4)
-          if [ \${#videos[@]} -eq 0 ]; then
+          if [ ${#videos[@]} -eq 0 ]; then
             echo "::error::No final MP4 was generated."
             exit 1
           fi
-          printf '%s\n' "\${videos[@]}"
-
+          printf '%s\n' "${videos[@]}"
       - name: Upload generated reel
         uses: actions/upload-artifact@v4
         with:
