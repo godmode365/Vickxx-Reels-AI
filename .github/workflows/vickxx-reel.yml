@@ -28,81 +28,45 @@ jobs:
   generate-reel:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
-
       - name: Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-
       - name: Install project dependencies
-        run: |
-          uv sync --frozen --no-dev
-
+        run: uv sync --frozen --no-dev
       - name: Create Pixabay configuration
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           if [ -z "$PIXABAY_API_KEY" ]; then
-            echo "::error::The PIXABAY_API_KEY repository secret is missing or empty."
-            exit 1
-          fi
-          if [ ! -f config.example.toml ]; then
-            echo "::error::config.example.toml was not found."
+            echo "::error::PIXABAY_API_KEY secret is missing."
             exit 1
           fi
           cp config.example.toml config.toml
           python - <<'PY'
-          import os
-          import re
+          import os, re
           from pathlib import Path
-          config_path = Path("config.toml")
-          config = config_path.read_text(encoding="utf-8")
-          api_key = os.environ["PIXABAY_API_KEY"]
-          escaped_key = api_key.replace("\\", "\\\\").replace('"', '\\"')
-          config, pixabay_count = re.subn(
-              r"(?m)^\s*pixabay_api_keys\s*=.*$",
-              f'pixabay_api_keys = ["{escaped_key}"]',
-              config,
-              count=1,
-          )
-          if pixabay_count != 1:
+          p = Path("config.toml")
+          config = p.read_text(encoding="utf-8")
+          key = os.environ["PIXABAY_API_KEY"].replace("\\", "\\\\").replace('"', '\\"')
+          config, n = re.subn(r"(?m)^\s*pixabay_api_keys\s*=.*$", f'pixabay_api_keys = ["{key}"]', config, count=1)
+          if n != 1:
               raise SystemExit("Could not find pixabay_api_keys in config.example.toml.")
-          config, tts_count = re.subn(
-              r'(?m)^\s*tts_server\s*=.*$',
-              'tts_server = "edge"',
-              config,
-              count=1,
-          )
-          if tts_count != 1:
-              raise SystemExit("Could not find tts_server in config.example.toml.")
-          config, subtitle_count = re.subn(
-              r'(?m)^\s*subtitle_provider\s*=.*$',
-              'subtitle_provider = "edge"',
-              config,
-              count=1,
-          )
-          if subtitle_count != 1:
-              raise SystemExit("Could not find subtitle_provider in config.example.toml.")
-          config_path.write_text(config, encoding="utf-8")
-          print("Pixabay and Edge TTS configuration created.")
+          config, n = re.subn(r'(?m)^\s*subtitle_provider\s*=.*$', 'subtitle_provider = "edge"', config, count=1)
+          if n != 1:
+              print("subtitle_provider not found, keeping default.")
+          p.write_text(config, encoding="utf-8")
+          print("Pixabay configuration created. Default Edge TTS will be used.")
           PY
-
-      - name: Check CLI options
-        run: |
-          uv run --no-sync python cli.py --help
-
       - name: Create reel batch JSON
         env:
           VIDEO_SUBJECT: ${{ inputs.video_subject }}
@@ -111,8 +75,7 @@ jobs:
           VOICE_NAME: ${{ inputs.voice_name }}
         run: |
           python - <<'PY'
-          import json
-          import os
+          import json, os
           from pathlib import Path
           task = {
               "video_subject": os.environ["VIDEO_SUBJECT"],
@@ -125,30 +88,21 @@ jobs:
               "bgm_volume": 0.2,
               "subtitle_enabled": True
           }
-          Path("vickxx-reel-task.json").write_text(
-              json.dumps([task], ensure_ascii=False, indent=2),
-              encoding="utf-8",
-          )
-          print("Pixabay reel batch JSON created.")
+          Path("vickxx-reel-task.json").write_text(json.dumps([task], ensure_ascii=False, indent=2), encoding="utf-8")
+          print("Batch JSON created.")
           PY
-
       - name: Generate vertical reel
         run: |
-          uv run --no-sync python cli.py \
-            --batch-file vickxx-reel-task.json \
-            --stop-at video
-
+          uv run --no-sync python cli.py --batch-file vickxx-reel-task.json --stop-at video
       - name: Check generated MP4
         run: |
           shopt -s nullglob
           videos=(storage/tasks/*/final-*.mp4)
           if [ ${#videos[@]} -eq 0 ]; then
-            echo "::error::No final MP4 was generated. Check the earlier workflow logs."
+            echo "::error::No final MP4 was generated."
             exit 1
           fi
-          echo "Generated MP4 files:"
           printf '%s\n' "${videos[@]}"
-
       - name: Upload generated reel
         uses: actions/upload-artifact@v4
         with:
