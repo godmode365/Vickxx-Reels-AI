@@ -57,6 +57,7 @@ jobs:
       - name: Create Pixabay configuration
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          YOUTUBE_MODE: ${{ inputs.youtube_mode }}
         run: |
           if [ -z "$PIXABAY_API_KEY" ]; then
             echo "::error::PIXABAY_API_KEY secret is missing."
@@ -73,6 +74,7 @@ jobs:
           key = os.environ["PIXABAY_API_KEY"]
           found_key = False
           found_subtitle = False
+          youtube_mode = os.environ.get("YOUTUBE_MODE", "false").strip().lower() == "true"
 
           for index, line in enumerate(lines):
               stripped = line.strip()
@@ -80,7 +82,8 @@ jobs:
                   lines[index] = "pixabay_api_keys = " + json.dumps([key], ensure_ascii=False)
                   found_key = True
               elif stripped.startswith("subtitle_provider") and "=" in stripped:
-                  lines[index] = 'subtitle_provider = "edge"'
+                  # Disable subtitle provider in YouTube mode as an additional safeguard.
+                  lines[index] = 'subtitle_provider = ""' if youtube_mode else 'subtitle_provider = "edge"'
                   found_subtitle = True
 
           if not found_key:
@@ -88,6 +91,7 @@ jobs:
           path.write_text("\n".join(lines) + "\n", encoding="utf-8")
           print("Pixabay configuration created and TOML-escaped safely.")
           print("Subtitle provider setting updated:", found_subtitle)
+          print("YouTube mode subtitle provider:", "disabled" if youtube_mode else "edge")
           PY
       - name: Create reel batch JSON
         env:
@@ -126,11 +130,49 @@ jobs:
           print("BGM type:", task["bgm_type"])
           print("Batch manifest created successfully.")
           PY
+      - name: Validate render mode settings
+        env:
+          YOUTUBE_MODE: ${{ inputs.youtube_mode }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          task = json.loads(Path("vickxx-reel-task.json").read_text(encoding="utf-8"))[0]
+          youtube_mode = os.environ.get("YOUTUBE_MODE", "false").strip().lower() == "true"
+
+          if youtube_mode:
+              assert task.get("subtitle_enabled") is False, "YouTube mode must disable subtitles"
+              assert task.get("bgm_type", "") == "", "YouTube mode must disable background music"
+              assert float(task.get("bgm_volume", 0)) == 0, "YouTube mode BGM volume must be zero"
+          else:
+              assert task.get("subtitle_enabled") is True, "Normal Reel mode must keep subtitles enabled"
+              assert task.get("bgm_type") == "random", "Normal Reel mode must use random BGM"
+
+          print("Render mode validation passed.")
+          print("Mode:", "YouTube voice-only" if youtube_mode else "Normal Reel")
+          print("Subtitles:", "OFF" if youtube_mode else "ON")
+          print("Background music:", "OFF" if youtube_mode else "random")
+          PY
+
       - name: Generate vertical reel
         run: |
           uv run --no-sync python cli.py \
             --batch-file vickxx-reel-task.json \
             --stop-at video
+
+      - name: Verify YouTube voice-only output
+        if: inputs.youtube_mode == 'true'
+        run: |
+          shopt -s nullglob
+          subtitle_files=(storage/tasks/*/subtitle.srt)
+          if [ ${#subtitle_files[@]} -gt 0 ]; then
+            echo "::error::YouTube voice-only mode unexpectedly generated subtitle files."
+            printf '%s\n' "${subtitle_files[@]}"
+            exit 1
+          fi
+          echo "Verified: no subtitle file was generated. Background music was disabled in the validated task parameters."
       - name: Check generated MP4
         run: |
           shopt -s nullglob
