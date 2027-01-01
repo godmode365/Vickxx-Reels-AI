@@ -37,10 +37,19 @@ jobs:
           python-version: "3.11"
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
-      - name: Install FFmpeg
+      - name: Install FFmpeg and Tamil font
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          mkdir -p resource/fonts
+          FONT=$(find /usr/share/fonts -iname "*NotoSansTamil*Bold*.ttf" | head -n 1)
+          if [ -z "$FONT" ]; then
+            FONT=$(find /usr/share/fonts -iname "*NotoSansTamil*.ttf" | head -n 1)
+          fi
+          echo "Tamil font: $FONT"
+          test -n "$FONT"
+          cp "$FONT" resource/fonts/NotoSansTamil-Bold.ttf
+          ls -lh resource/fonts/NotoSansTamil-Bold.ttf
       - name: Install project dependencies
         run: uv sync --frozen --no-dev
       - name: Create Pixabay configuration
@@ -62,10 +71,8 @@ jobs:
           if n != 1:
               raise SystemExit("Could not find pixabay_api_keys in config.example.toml.")
           config, n = re.subn(r'(?m)^\s*subtitle_provider\s*=.*$', 'subtitle_provider = "edge"', config, count=1)
-          if n != 1:
-              print("subtitle_provider not found, keeping default.")
           p.write_text(config, encoding="utf-8")
-          print("Pixabay configuration created. Default Edge TTS will be used.")
+          print("Pixabay configuration created.")
           PY
       - name: Create reel batch JSON
         env:
@@ -86,10 +93,13 @@ jobs:
               "voice_name": os.environ["VOICE_NAME"],
               "bgm_type": "random",
               "bgm_volume": 0.2,
-              "subtitle_enabled": True
+              "subtitle_enabled": True,
+              "font_name": "NotoSansTamil-Bold.ttf",
+              "font_size": 54,
+              "stroke_width": 2
           }
           Path("vickxx-reel-task.json").write_text(json.dumps([task], ensure_ascii=False, indent=2), encoding="utf-8")
-          print("Batch JSON created.")
+          print("Batch JSON created with Tamil font.")
           PY
       - name: Generate vertical reel
         run: |
