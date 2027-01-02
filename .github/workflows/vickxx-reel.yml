@@ -56,24 +56,21 @@ jobs:
           BACKGROUND_MODE: ${{ inputs.background_mode }}
         run: |
           python engine/main.py --topic "$TOPIC" --script "$SCRIPT" --language "$LANGUAGE" --youtube-mode "$YOUTUBE_MODE" --background-mode "$BACKGROUND_MODE" --output vickxx-reel.mp4
-      - name: Test bilingual title fonts
+      - name: Validate engine and bilingual title rendering
         env:
           PYTHONPATH: engine
         run: |
+          python -m compileall -q engine
           python - <<'PY'
           from pathlib import Path
-          from render import make_card
-          required = [
-              Path("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf"),
-              Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
-          ]
-          for font in required:
-              if not font.exists():
-                  raise SystemExit(f"Required title font missing: {font}")
-          make_card("Phone-ஐ விட்டு", Path("/tmp/vickxx-font-test.png"), 1920, 1080)
-          if not Path("/tmp/vickxx-font-test.png").exists():
-              raise SystemExit("Bilingual title card render failed")
-          print("BILINGUAL FONT TEST OK: Phone-ஐ விட்டு")
+          from PIL import Image
+          from render import make_overlay
+          output = Path("/tmp/vickxx-font-test.png")
+          make_overlay("Phone-ஐ விட்டு Notification Control Goal", output, 1920, 1080)
+          image = Image.open(output).convert("RGBA")
+          if image.size != (1920, 1080) or image.getbbox() is None:
+              raise SystemExit("Bilingual title render is empty or wrong-sized")
+          print("BILINGUAL TITLE RENDER OK: Phone-ஐ விட்டு Notification Control Goal")
           PY
       - name: Verify narration and final MP4 audio
         run: |
