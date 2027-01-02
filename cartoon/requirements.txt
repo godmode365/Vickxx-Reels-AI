@@ -1,2 +1,2 @@
-edge-tts==7.2.7
+gTTS==2.5.4
 playwright==1.57.0
