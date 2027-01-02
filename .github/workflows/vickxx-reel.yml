@@ -25,9 +25,9 @@ on:
       background_mode:
         description: Scene background source
         required: true
-        default: ai_image
+        default: mix
         type: choice
-        options: [ai_image, image, video]
+        options: [video, ai_image, mix]
 permissions:
   contents: read
 jobs:
