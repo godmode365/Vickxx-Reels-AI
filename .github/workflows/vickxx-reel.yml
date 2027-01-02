@@ -56,7 +56,7 @@ jobs:
           scenes = split_script(sample, "Phone-ஐ விட்டு வாழ்க்கையை மாற்றுவது எப்படி")
           assert scenes and scenes[0]["kind"] == "intro"
           assert scenes[-1]["kind"] == "ending"
-          assert "".join(x["text"] for x in scenes).replace(" ", "") == sample.replace(" ", "")
+          assert " ".join(" ".join(x["text"] for x in scenes).split()) == " ".join(sample.split())
           print(f"SPLITTER PREFLIGHT OK — {len(scenes)} scenes; full script preserved")
           PY
       - name: Save scene plan
@@ -102,7 +102,7 @@ jobs:
           scenes = split_script(sample, "Morning Phone Habit")
           if len(scenes) < 3 or scenes[0]["kind"] != "intro" or scenes[-1]["kind"] != "ending":
               raise SystemExit("Plain script scene split regression")
-          if "".join(scene["text"] for scene in scenes).replace(" ", "") != sample.replace("\n\n", "").replace(" ", ""):
+          if " ".join(" ".join(scene["text"] for scene in scenes).split()) != " ".join(sample.split()):
               raise SystemExit("Scene splitting dropped or duplicated script text")
           print(f"PLAIN SCRIPT SPLIT TEST OK — {len(scenes)} scenes, full text preserved")
           PY
