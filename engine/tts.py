@@ -1,11 +1,25 @@
 import asyncio,re,time
 from pathlib import Path
 import edge_tts
+
 WORDS={"method":"மெத்தட்","methods":"மெத்தட்ஸ்","next day":"நெக்ஸ்ட் டே","simple":"சிம்பிள்","phone":"போன்","alarm":"அலாரம்","easy":"ஈஸி","try":"ட்ரை","goal":"கோல்","plan":"பிளான்","brain":"பிரைன்","morning":"மார்னிங்","sunlight":"சன்லைட்","signal":"சிக்னல்","snooze":"ஸ்னூஸ்","focus":"ஃபோகஸ்","step":"ஸ்டெப்","steps":"ஸ்டெப்ஸ்","video":"வீடியோ","time":"டைம்","daily":"டெய்லி","success":"சக்சஸ்","study":"ஸ்டடி"}
+CONS={"ch":"ச்","sh":"ஷ்","th":"த்","dh":"த்","ph":"ஃப்","kh":"க்","ng":"ங்","ny":"ஞ்","k":"க்","g":"க்","s":"ஸ்","j":"ஜ்","t":"ட்","d":"ட்","n":"ன்","m":"ம்","p":"ப்","b":"ப்","r":"ர்","l":"ல்","v":"வ்","w":"வ்","y":"ய்","h":"ஹ்","f":"ஃப்","z":"ஸ்","c":"க்","q":"க்","x":"க்ஸ்"}
+VOWELS={"aa":"ஆ","ee":"ஈ","oo":"ஊ","ai":"ஐ","au":"ஔ","a":"அ","i":"இ","u":"உ","e":"எ","o":"ஒ"}
+def transliterate_word(word):
+    low=word.lower()
+    if low in WORDS:return WORDS[low]
+    out=[];i=0;keys=sorted([*CONS,*VOWELS],key=len,reverse=True)
+    while i<len(low):
+        key=next((k for k in keys if low.startswith(k,i)),None)
+        if key:
+            out.append(CONS.get(key,VOWELS.get(key,"")));i+=len(key)
+        else:i+=1
+    return "".join(out) or word
 def tamil_phonetic(text):
-    for word in sorted(WORDS,key=len,reverse=True): text=re.sub(r"(?i)\b"+re.escape(word)+r"\b",WORDS[word],text)
-    return text
-async def save(text,voice,path): await edge_tts.Communicate(text,voice).save(str(path))
+    for word in sorted(WORDS,key=len,reverse=True):
+        text=re.sub(r"(?i)\b"+re.escape(word)+r"\b",WORDS[word],text)
+    return re.sub(r"\b[A-Za-z][A-Za-z'-]*\b",lambda m:transliterate_word(m.group(0)),text)
+async def save(text,voice,path):await edge_tts.Communicate(text,voice).save(str(path))
 def synthesize(text,language,out_path):
     voice="ta-IN-ValluvarNeural" if language=="ta" else "en-US-JennyNeural"
     spoken=tamil_phonetic(text) if language=="ta" else text
@@ -13,9 +27,9 @@ def synthesize(text,language,out_path):
     for attempt in range(1,4):
         try:
             asyncio.run(save(spoken,voice,out_path))
-            if Path(out_path).stat().st_size<800: raise RuntimeError("TTS produced an empty audio file")
+            if Path(out_path).stat().st_size<800:raise RuntimeError("TTS produced an empty audio file")
             return voice
         except Exception as exc:
-            last=exc; print(f"TTS attempt {attempt}/3 failed: {exc}",flush=True)
-            if attempt<3: time.sleep(attempt*2)
+            last=exc;print(f"TTS attempt {attempt}/3 failed: {exc}",flush=True)
+            if attempt<3:time.sleep(attempt*2)
     raise RuntimeError(f"TTS failed after 3 attempts: {last}")
