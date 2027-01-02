@@ -6,6 +6,12 @@ on:
     branches:
       - main
 
+# Keep only the newest CI run per branch; rapid engine commits must not
+# occupy all available runners with obsolete builds.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     name: Python ${{ matrix.python-version }} tests
