@@ -73,8 +73,15 @@ def make_overlay(title,path,w,h,subtitle=""):
     total=lineh*len(lines)
     y=max(int(h*.18),int(h*.42-total/2))
     for line in lines:
-        width=mixed_width(d,line,tf,lf)
-        draw_mixed(d,((w-width)/2,y),line,tf,lf,(255,255,255,255))
+        words_in_line=line.split()
+        emphasis={"focus","phone","notification","discipline","control","30","minutes","sleep","rule","first","second","third","கவனம்","ஒழுக்கம்","நேரம்","தூக்கம்","போன்","அறிவிப்பு"}
+        widths=[mixed_width(d,word,tf,lf) for word in words_in_line]
+        total_width=sum(widths)+max(0,len(words_in_line)-1)*mixed_width(d," ",tf,lf)
+        x=(w-total_width)/2
+        for word,word_width in zip(words_in_line,widths):
+            important=word.strip(".,!?;:").lower() in emphasis
+            draw_mixed(d,(x,y),word,tf,lf,(255,205,80,255) if important else (255,255,255,255))
+            x+=word_width+mixed_width(d," ",tf,lf)
         y+=lineh
     if subtitle:
         sf=max(20,size//3)
@@ -164,10 +171,13 @@ def render(scenes,youtube,out,background_mode="mix"):
         overlay=Path(f"work/overlay-{i:02d}.png")
         make_overlay(scene["title"],overlay,w,h)
         title_card=None
-        if scene.get("kind") in {"intro","method","important","ending"}:
+        scene_text=scene.get("text","").lower()
+        method_start=bool(re.search(r"\\b(first|second|third|fourth|fifth)\\s+(rule|step|method|tip)\\b|\\b(step|method|rule)\\s*\\d+",scene_text)) or any(k in scene_text for k in ["முதல் விதி","இரண்டாவது விதி","மூன்றாவது விதி","முதலாவது","இரண்டாவது","மூன்றாவது"])
+        important_point=any(k in scene_text for k in ["important","remember","key point","முக்கியம்","கவனம்"])
+        if scene.get("kind") in {"intro","method","important","ending"} or method_start or important_point:
             title_card=Path(f"work/title-card-{i:02d}.mp4")
             make_title_card(scene["title"],title_card,w,h)
-            print(f"TITLE CARD OK — {scene.get('kind')}: {scene['title']}",flush=True)
+            print(f"TITLE CARD OK — {scene.get('kind','point')}: {scene['title']}",flush=True)
         accent={"warning":"0x7b2525","success":"0x6d5a20","question":"0x263d65","morning":"0x78552a","phone":"0x243d58","rule":"0x35415c","neutral":"0x263044"}[effect]
         finished=Path(f"work/final-scene-{i:02d}.mp4")
         run(["ffmpeg","-y","-i",str(scene_visual),"-i",str(overlay),"-i",str(audio),"-filter_complex",
