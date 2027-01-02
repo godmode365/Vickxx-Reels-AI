@@ -90,12 +90,13 @@ def render(scenes,youtube,out):
     w,h=(1920,1080) if youtube else (1080,1920)
     Path("work").mkdir(exist_ok=True)
     parts=[]
+    used_footage_ids=set()
     for i,scene in enumerate(scenes,1):
         audio=Path(f"work/voice-{i:02d}.mp3")
         if not audio.exists() or audio.stat().st_size<800: raise RuntimeError(f"TTS audio missing/empty for scene {i}")
         seconds=duration(audio)
         clip=Path(f"work/clip-{i:02d}.mp4")
-        has=find_clip(keywords(scene["text"]),clip)
+        has=find_clip(keywords(scene["text"]),clip,used_footage_ids)
         title=Path(f"work/title-{i:02d}.mp4")
         make_title_video(scene["title"],title,w,h)
         bg=Path(f"work/bg-{i:02d}.mp4")
