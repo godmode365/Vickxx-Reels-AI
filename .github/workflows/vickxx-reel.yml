@@ -1,5 +1,5 @@
 name: Vickxx Reel Generator
-on:
+"on":
   workflow_dispatch:
     inputs:
       video_subject:
