@@ -1,7 +1,7 @@
 name: Engine end-to-end regression test
 on:
   push:
-    branches: [main]
+    branches: [main, feature/mix-background-selector]
     paths:
       - "engine/**"
       - ".github/workflows/vickxx-reel.yml"
@@ -45,7 +45,7 @@ jobs:
             --script "$SCRIPT" \
             --language ta \
             --youtube-mode true \
-            --background-mode ai_image \
+            --background-mode mix \
             --stage all \
             --output vickxx-reel-e2e.mp4
       - name: Verify MP4, narration, and moving visuals
@@ -64,11 +64,16 @@ jobs:
           if int(video[0]["width"])/int(video[0]["height"]) < 1.7: raise SystemExit("YouTube mode is not 16:9")
           voices=sorted(Path("work").glob("voice-*.mp3"))
           if len(voices)<2: raise SystemExit("Expected multiple per-scene TTS files")
-          ai_manifest=Path("work/ai-image-manifest.json")
-          if not ai_manifest.exists(): raise SystemExit("AI image manifest missing")
-          ai=json.loads(ai_manifest.read_text(encoding="utf-8"))
-          if ai.get("generated_count",0)<len(voices): raise SystemExit(f"AI Image PASS requires one generated AI image per scene; got {ai.get('generated_count',0)} for {len(voices)} scenes")
-          print(f"AI IMAGE E2E OK: {ai['generated_count']} generated scene images (Pollinations Classic)")
+          manifest=Path("work/background-manifest.json")
+          if not manifest.exists(): raise SystemExit("Mix background manifest missing")
+          data=json.loads(manifest.read_text(encoding="utf-8"))
+          if data.get("background_mode")!="mix" or data.get("scene_count")!=len(voices): raise SystemExit("Mix manifest mode or scene count mismatch")
+          cards=sorted(Path("work").glob("title-card-*.mp4"))
+          if len(cards)<2: raise SystemExit("Expected cinematic title cards for intro/method/ending")
+          for card in cards:
+            p=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(card)],text=True))
+            if not any(x.get("codec_type")=="video" for x in p["streams"]): raise SystemExit("Title card missing video")
+          print(f"MIX E2E OK: {data['scene_count']} scenes; {len(cards)} cinematic title cards")
           for p in voices:
             q=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],text=True))
             if q<=0 or p.stat().st_size<800: raise SystemExit("Invalid narration: "+str(p))
