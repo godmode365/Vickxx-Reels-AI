@@ -27,14 +27,22 @@ def main():
     if frames.exists(): shutil.rmtree(frames)
     frames.mkdir()
     voice = OUT / "voice.mp3"
-    # One continuous Tamil narration; no subtitles are rendered.
-    async def tts():
-        import edge_tts
-        communicate = edge_tts.Communicate(args.script, "ta-IN-ValluvarNeural", rate="+3%", volume="+0%")
-        await communicate.save(str(voice))
-    asyncio.run(tts())
+    # Mandatory Tamil narration via HTTPS-based Google Translate TTS.
+    # Do not continue to rendering if synthesis fails or the returned audio is invalid.
+    from gtts import gTTS
+    try:
+        gTTS(text=args.script, lang="ta", slow=False).save(str(voice))
+    except Exception as exc:
+        raise RuntimeError(f"Mandatory Tamil TTS failed: {type(exc).__name__}: {exc}") from exc
     if not voice.exists() or voice.stat().st_size < 1024:
-        raise RuntimeError("Tamil TTS did not produce a valid audio file; refusing to mux an empty narration track.")
+        raise RuntimeError("Mandatory Tamil TTS produced no valid audio; refusing silent-video PASS.")
+    probe_voice = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(voice)],
+        capture_output=True, text=True, check=True
+    )
+    voice_duration = float(probe_voice.stdout.strip())
+    if voice_duration < 3:
+        raise RuntimeError(f"Tamil narration is too short ({voice_duration:.2f}s); refusing silent/empty narration.")
 
     class QuietHandler(SimpleHTTPRequestHandler):
         def log_message(self, *_): pass
@@ -76,8 +84,11 @@ def main():
     video = next(s for s in probe["streams"] if s["codec_type"]=="video")
     audio_stream = next(s for s in probe["streams"] if s["codec_type"]=="audio")
     assert video["width"]==1080 and video["height"]==1920 and audio_stream
+    assert audio_stream["codec_name"] == "aac"
     assert abs(float(probe["format"]["duration"])-15) < 0.15
-    metadata = {"output":str(output),"duration":float(probe["format"]["duration"]),"width":video["width"],"height":video["height"],"video_codec":video["codec_name"],"audio_codec":audio_stream["codec_name"],"frames":FPS*DURATION,"character":"Aru — fixed original block hero, one mesh hierarchy reused across all scenes","scenes":["temple festival / happy","rain / sad / dropped hammer","forest / lightning transformation"],"subtitles":False,"render_seconds":round(time.monotonic()-started,2)}
+    # Verify the narration source itself is valid and long enough, not merely a music-only AAC track.
+    assert voice.exists() and voice.stat().st_size >= 1024 and voice_duration >= 3
+    metadata = {"output":str(output),"duration":float(probe["format"]["duration"]),"width":video["width"],"height":video["height"],"video_codec":video["codec_name"],"audio_codec":audio_stream["codec_name"],"tamil_voice_bytes":voice.stat().st_size,"tamil_voice_duration":round(voice_duration,2),"frames":FPS*DURATION,"character":"Aru — fixed original block hero, one mesh hierarchy reused across all scenes","scenes":["temple festival / happy","rain / sad / dropped hammer","forest / lightning transformation"],"subtitles":False,"render_seconds":round(time.monotonic()-started,2)}
     (OUT/"report.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2))
     print(json.dumps(metadata,ensure_ascii=False))
 if __name__=="__main__": main()
