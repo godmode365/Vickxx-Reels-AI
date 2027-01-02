@@ -55,11 +55,13 @@ def find_clip(query,path,used_ids):
     return False
 
 
-def image_prompt(scene):
+def image_prompt(scene, shot_index=0):
     base=keywords(scene.get("text",""))
+    shot_styles=["wide establishing composition","medium cinematic documentary composition","intimate close-up detail composition","over-the-shoulder cinematic composition"]
+    shot=shot_styles[shot_index % len(shot_styles)]
     return ("Cinematic photorealistic documentary still, realistic natural lighting, premium YouTube filmmaking, "
             "cohesive muted teal and warm amber color grade, shallow depth of field, composition with clear negative space, "
-            "no text, no letters, no logos, no watermark. Scene: "+base)
+            "no text, no letters, no logos, no watermark. "+shot+". Scene: "+base)
 
 def download_ai_image(prompt,path,w,h):
     # Pollinations public image endpoint; no API key. Retry before provider fallbacks.
