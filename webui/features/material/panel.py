@@ -130,6 +130,21 @@ def render_video_settings(
                 selection_notes=selection_notes,
             )
             _set_runtime_config("app", "video_source", params.video_source)
+            # Independent per-scene background policy. Mix is the default.
+            background_options = ["video", "ai_image", "mix"]
+            saved_background_mode = str(source_settings.get("background_mode") or "mix")
+            if saved_background_mode not in background_options:
+                saved_background_mode = "mix"
+            params.background_mode = stable_selectbox(
+                tr("Scene Background"),
+                options=background_options,
+                default_value=saved_background_mode,
+                key=localized_widget_key("scene_background_mode_select"),
+                format_func=lambda value: {"video": "Video", "ai_image": "AI Image", "mix": "Mix (Default)"}[value],
+                help="Video uses relevant clips; AI Image generates moving images; Mix tries a relevant clip first, then generates an AI image.",
+            )
+            _set_runtime_config("app", "background_mode", params.background_mode)
+
 
             if params.video_source == "aigei":
                 if utils.has_only_latin_letters(params.video_terms):

@@ -73,8 +73,15 @@ def make_overlay(title,path,w,h,subtitle=""):
     total=lineh*len(lines)
     y=max(int(h*.18),int(h*.42-total/2))
     for line in lines:
-        width=mixed_width(d,line,tf,lf)
-        draw_mixed(d,((w-width)/2,y),line,tf,lf,(255,255,255,255))
+        words_in_line=line.split()
+        emphasis={"focus","phone","notification","discipline","control","30","minutes","sleep","rule","first","second","third","கவனம்","ஒழுக்கம்","நேரம்","தூக்கம்","போன்","அறிவிப்பு"}
+        widths=[mixed_width(d,word,tf,lf) for word in words_in_line]
+        total_width=sum(widths)+max(0,len(words_in_line)-1)*mixed_width(d," ",tf,lf)
+        x=(w-total_width)/2
+        for word,word_width in zip(words_in_line,widths):
+            important=word.strip(".,!?;:").lower() in emphasis
+            draw_mixed(d,(x,y),word,tf,lf,(255,205,80,255) if important else (255,255,255,255))
+            x+=word_width+mixed_width(d," ",tf,lf)
         y+=lineh
     if subtitle:
         sf=max(20,size//3)
@@ -98,33 +105,34 @@ def director(scene):
 def make_background(scene,index,shot_index,w,h,mode,used,ai_cache):
     image=Path(f"work/scene-{index:02d}-shot-{shot_index:02d}.jpg")
     prompt=image_prompt(scene,shot_index)
-    query=keywords(scene["text"])
-    shot_terms=["wide establishing","medium scene","close-up detail","over-the-shoulder"]
-    query=(query+" "+shot_terms[shot_index % len(shot_terms)])[:180]
-    if mode=="ai_image":
-        if index in ai_cache:
-            shutil.copyfile(ai_cache[index],image)
-            print(f"AI IMAGE REUSE — scene {index} uses its generated scene image",flush=True)
-        elif download_ai_image(prompt,image,w,h):
-            ai_cache[index]=image
-        elif not find_stock_image(query,image):
-            clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
-            if find_clip(query,clip,used):return ("video",clip)
-            return ("gradient",None)
-    elif mode=="image":
-        if not find_stock_image(query,image):
-            if not download_ai_image(prompt,image,w,h):
-                clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
-                if find_clip(query,clip,used):return ("video",clip)
-                return ("gradient",None)
-    else:
-        clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
-        if find_clip(query,clip,used):return ("video",clip)
-        if not find_stock_image(query,image) and not download_ai_image(prompt,image,w,h):return ("gradient",None)
+    clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
+    if mode in {"video","mix"}:
+        if find_clip(scene.get("text",""),clip,used):
+            print(f"SCENE {index} SHOT {shot_index+1}: VIDEO — semantic match accepted",flush=True)
+            return ("video",clip)
+        if mode=="video":
+            raise RuntimeError(f"VIDEO MODE: no relevant unique clip for scene {index}")
+    if mode not in {"mix","ai_image"}:
+        raise RuntimeError(f"Unsupported background mode: {mode}")
+    if not download_ai_image(prompt,image,w,h):
+        raise RuntimeError(f"AI IMAGE FAILED for scene {index}; refusing static or unrelated fallback")
+    reason="no semantically relevant unique video found" if mode=="mix" else "AI Image mode selected"
+    print(f"SCENE {index} SHOT {shot_index+1}: AI IMAGE — {reason}",flush=True)
     return ("image",image)
 
 
-def render(scenes,youtube,out,background_mode="ai_image"):
+def make_title_card(title,path,w,h,seconds=1.65):
+    overlay=Path(str(path)+".png")
+    make_overlay(title,overlay,w,h)
+    run(["ffmpeg","-y","-f","lavfi","-i",f"color=c=black:s={w}x{h}:r=25",
+         "-loop","1","-i",str(overlay),"-f","lavfi","-i","anullsrc=r=48000:cl=stereo",
+         "-t",str(seconds),"-filter_complex",
+         "[1:v]scale=w='iw*(0.78+0.22*min(t/0.38,1))':h='ih*(0.78+0.22*min(t/0.38,1))':eval=frame[pop];[0:v][pop]overlay=x='(W-w)/2':y='(H-h)/2',drawbox=x=0:y=0:w=iw:h=ih:color=white@0.025:t=fill:enable='lt(mod(t,0.9),0.45)',format=yuv420p[v]",
+         "-map","[v]","-map","2:a:0","-shortest","-c:v","libx264","-preset","veryfast",
+         "-c:a","aac","-b:a","96k","-ar","48000","-ac","2",str(path)])
+
+
+def render(scenes,youtube,out,background_mode="mix"):
     w,h=(1920,1080) if youtube else (1080,1920)
     Path("work").mkdir(exist_ok=True)
     used=set()
@@ -162,15 +170,30 @@ def render(scenes,youtube,out,background_mode="ai_image"):
         run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(shot_manifest),"-an","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",str(scene_visual)])
         overlay=Path(f"work/overlay-{i:02d}.png")
         make_overlay(scene["title"],overlay,w,h)
+        title_card=None
+        scene_text=scene.get("text","").lower()
+        method_start=bool(re.search(r"\\b(first|second|third|fourth|fifth)\\s+(rule|step|method|tip)\\b|\\b(step|method|rule)\\s*\\d+",scene_text)) or any(k in scene_text for k in ["முதல் விதி","இரண்டாவது விதி","மூன்றாவது விதி","முதலாவது","இரண்டாவது","மூன்றாவது"])
+        important_point=any(k in scene_text for k in ["important","remember","key point","முக்கியம்","கவனம்"])
+        if scene.get("kind") in {"intro","method","important","ending"} or method_start or important_point:
+            title_card=Path(f"work/title-card-{i:02d}.mp4")
+            make_title_card(scene["title"],title_card,w,h)
+            print(f"TITLE CARD OK — {scene.get('kind','point')}: {scene['title']}",flush=True)
         accent={"warning":"0x7b2525","success":"0x6d5a20","question":"0x263d65","morning":"0x78552a","phone":"0x243d58","rule":"0x35415c","neutral":"0x263044"}[effect]
         finished=Path(f"work/final-scene-{i:02d}.mp4")
         run(["ffmpeg","-y","-i",str(scene_visual),"-i",str(overlay),"-i",str(audio),"-filter_complex",
              f"[0:v]drawbox=x=0:y=0:w=iw:h=ih:color={accent}@0.08:t=fill[base];[base][1:v]overlay=x='(W-w)/2':y='(H-h)/2+12-12*min(t/0.35,1)':enable='lt(t,3.2)',fade=t=in:st=0:d=0.35:alpha=0,format=yuv420p[v]",
              "-map","[v]","-map","2:a:0","-t",str(seconds),"-c:v","libx264","-preset","veryfast",
              "-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-shortest",str(finished)])
-        parts.append(finished)
+        if title_card:
+            joined=Path(f"work/scene-with-card-{i:02d}.mp4")
+            join_list=Path(f"work/scene-with-card-{i:02d}.txt")
+            join_list.write_text(f"file '{title_card.resolve()}'\nfile '{finished.resolve()}'\n",encoding="utf-8")
+            run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(join_list),"-c","copy",str(joined)])
+            parts.append(joined)
+        else:
+            parts.append(finished)
         print(f"DIRECTOR OK — scene {i}/{len(scenes)} style={effect} shots={shot_count}",flush=True)
-    Path("work/ai-image-manifest.json").write_text(json.dumps({"generated_scenes":sorted(ai_cache.keys()),"generated_count":len(ai_cache)},ensure_ascii=False,indent=2),encoding="utf-8")
+    Path("work/background-manifest.json").write_text(json.dumps({"background_mode":background_mode,"scene_count":len(scenes),"title_cards":[s.get("title") for s in scenes if s.get("kind") in {"intro","method","important","ending"}]},ensure_ascii=False,indent=2),encoding="utf-8")
     manifest=Path("work/all-scenes.txt")
     manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in parts),encoding="utf-8")
     run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-map","0:v:0","-map","0:a:0",
