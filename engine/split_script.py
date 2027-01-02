@@ -62,7 +62,7 @@ def split_script(raw, topic="Your Topic"):
         kind = "intro" if index == 0 else ("method" if is_method else "normal")
         chunks = _sentence_chunks(paragraph)
         for chunk_index, chunk in enumerate(chunks):
-            title_source = (topic + " — " + chunk) if index == 0 and chunk_index == 0 else chunk
+            title_source = chunk
             scenes.append({"kind": kind, "title": short_title(title_source), "text": chunk})
 
     if len(scenes) > 1:
