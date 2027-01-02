@@ -58,12 +58,18 @@ function forest(){clearProps();const trunk=mat(0x4c352c),leaf=mat(0x1d694b);
 function city(){clearProps();for(let i=0;i<9;i++){const h=3+(i%4)*1.2;box(props,1.5,h,1.5,mat(0x334969),-7+i*1.75,h/2,-8);}}
 temple();
 const sky=new THREE.Color(0x172a4b);
-function setFace(mode){tear.visible=mode==="sad";mouth.scale.y=mode==="happy"?.55:mode==="sad"?1.4:1;mouth.position.y=mode==="happy"?2.58:2.63;eyeL.material=mode==="power"?mat(0x7ff5ff,0.2,0,):white;eyeR.material=eyeL.material;}
+function setFace(mode){tear.visible=mode==="sad";mouth.scale.y=mode==="happy"?.55:mode==="sad"?1.4:1;mouth.position.y=mode==="happy"?2.58:2.63;eyeL.material=mode==="power"?mat(0x7ff5ff,0.2,0):white;eyeR.material=eyeL.material;}
+let currentScene=-1;
 window.renderCartoonFrame=(frame)=>{
  const t=frame/25, sceneId=Math.min(2,Math.floor(t/5)), local=t-sceneId*5;
- if(sceneId===0){scene.background.set(0x5b8fc1);scene.fog.color.set(0x5b8fc1);temple();rain.visible=false;lightning.visible=false;hammer.visible=false;setFace("happy");key.color.set(0xffd59a);fill.color.set(0xffa23d);}
- if(sceneId===1){scene.background.set(0x283b55);scene.fog.color.set(0x283b55);rain.visible=true;lightning.visible=false;hammer.visible=true;setFace("sad");key.color.set(0x9ab8df);fill.color.set(0x315d91);hammer.position.set(1.75,.05,1.2);hammer.rotation.z=-1.25;}
- if(sceneId===2){scene.background.set(0x071d25);scene.fog.color.set(0x071d25);forest();rain.visible=false;lightning.visible=local>1.1;hammer.visible=true;hammer.position.set(.9,.0,.5);hammer.rotation.z=-.2;setFace("power");key.color.set(0x65dfff);fill.color.set(0x39eaff);fill.intensity=local>1.1?100:35;}
+ // Rebuild environment props only at scene boundaries, not on every captured frame.
+ if(sceneId!==currentScene){
+   if(sceneId===0){temple();scene.background.set(0x5b8fc1);scene.fog.color.set(0x5b8fc1);rain.visible=false;hammer.visible=false;setFace("happy");key.color.set(0xffd59a);fill.color.set(0xffa23d);}
+   if(sceneId===1){scene.background.set(0x283b55);scene.fog.color.set(0x283b55);rain.visible=true;lightning.visible=false;hammer.visible=true;setFace("sad");key.color.set(0x9ab8df);fill.color.set(0x315d91);hammer.position.set(1.75,.05,1.2);hammer.rotation.z=-1.25;}
+   if(sceneId===2){forest();scene.background.set(0x071d25);scene.fog.color.set(0x071d25);rain.visible=false;hammer.visible=true;hammer.position.set(.9,.0,.5);hammer.rotation.z=-.2;setFace("power");key.color.set(0x65dfff);fill.color.set(0x39eaff);}
+   currentScene=sceneId;
+ }
+ if(sceneId===2){lightning.visible=local>1.1;fill.intensity=local>1.1?100:35;}
  hero.position.y=Math.sin(t*2)*.05+(sceneId===2?Math.min(.45,local*.09):0);
  hero.rotation.y=Math.sin(local*.65)*.13+(sceneId===2?local*.14:0);
  hero.rotation.z=sceneId===1?-.08:0;
