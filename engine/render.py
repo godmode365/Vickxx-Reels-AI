@@ -76,7 +76,7 @@ def audio_check(path):
     audios=[s for s in probe.get("streams",[]) if s.get("codec_type")=="audio"]
     if not audios: raise RuntimeError("AUDIO VALIDATION FAILED: final MP4 has no audio stream")
     p=subprocess.run(["ffmpeg","-hide_banner","-i",str(path),"-vn","-af","volumedetect","-f","null","-"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-    match=re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB",p.stderr)
+    match=re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB",p.stderr)
     if not match: raise RuntimeError("AUDIO VALIDATION FAILED: volumedetect could not measure audio")
     mean=float(match.group(1))
     print(f"AUDIO CHECK OK — stream={audios[0].get('codec_name')} mean_volume={mean:.1f} dB",flush=True)
