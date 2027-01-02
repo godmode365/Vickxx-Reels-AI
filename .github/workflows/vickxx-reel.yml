@@ -49,8 +49,39 @@ jobs:
           YOUTUBE_MODE: ${{ inputs.youtube_mode }}
         run: |
           python engine/main.py --topic "$TOPIC" --script "$SCRIPT" --language "$LANGUAGE" --youtube-mode "$YOUTUBE_MODE" --output vickxx-reel.mp4
-      - name: Verify MP4
-        run: test -s vickxx-reel.mp4 && ffprobe -v error -show_entries format=duration -of default=nw=1 vickxx-reel.mp4
+      - name: Verify narration and final MP4 audio
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          mp4 = Path("vickxx-reel.mp4")
+          if not mp4.exists() or mp4.stat().st_size < 20000:
+              raise SystemExit("Final MP4 missing or too small")
+          probe = json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(mp4)], text=True))
+          audio = [s for s in probe["streams"] if s.get("codec_type") == "audio"]
+          if not audio:
+              raise SystemExit("FINAL MP4 HAS NO AUDIO STREAM")
+          duration = float(probe["format"].get("duration", 0))
+          if duration <= 0:
+              raise SystemExit("FINAL MP4 DURATION IS ZERO")
+          clips = sorted(Path("work").glob("voice-*.mp3"))
+          if not clips:
+              raise SystemExit("NO EDGE-TTS SCENE AUDIO FILES")
+          for clip in clips:
+              p = subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(clip)], text=True).strip()
+              if float(p) <= 0 or clip.stat().st_size < 800:
+                  raise SystemExit(f"INVALID TTS AUDIO: {clip}")
+          result = subprocess.run(["ffmpeg","-hide_banner","-i",str(mp4),"-vn","-af","volumedetect","-f","null","-"], capture_output=True, text=True)
+          import re
+          match = re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB", result.stderr)
+          if not match:
+              raise SystemExit("Could not measure final audio loudness")
+          mean = float(match.group(1))
+          print(f"FINAL AUDIO OK: {audio[0].get('codec_name')} / {duration:.2f}s / mean {mean:.1f} dB")
+          if mean <= -55:
+              raise SystemExit(f"FINAL AUDIO IS SILENT: mean volume {mean:.1f} dB")
+          PY
+          test -s vickxx-reel.mp4
       - name: Upload MP4 artifact
         uses: actions/upload-artifact@v4
         with:
