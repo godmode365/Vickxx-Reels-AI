@@ -84,11 +84,11 @@ jobs:
               raise SystemExit("Bilingual title render is empty or wrong-sized")
           print("BILINGUAL TITLE RENDER OK: Phone-ஐ விட்டு Notification Control Goal")
           from split_script import split_script
-          sample = "காலை எழுந்ததும் Phone notification பார்க்காதீர்கள்.\\n\\nStep 1. Phone-ஐ விலக்கி வையுங்கள்.\\n\\nஉங்கள் Goal-ஐ எழுதுங்கள். இதை தினமும் முயற்சி செய்யுங்கள்."
+          sample = "காலை எழுந்ததும் Phone notification பார்க்காதீர்கள்.\n\nStep 1. Phone-ஐ விலக்கி வையுங்கள்.\n\nஉங்கள் Goal-ஐ எழுதுங்கள். இதை தினமும் முயற்சி செய்யுங்கள்."
           scenes = split_script(sample, "Morning Phone Habit")
           if len(scenes) < 3 or scenes[0]["kind"] != "intro" or scenes[-1]["kind"] != "ending":
               raise SystemExit("Plain script scene split regression")
-          if "".join(scene["text"] for scene in scenes).replace(" ", "") != sample.replace("\\n\\n", "").replace(" ", ""):
+          if "".join(scene["text"] for scene in scenes).replace(" ", "") != sample.replace("\n\n", "").replace(" ", ""):
               raise SystemExit("Scene splitting dropped or duplicated script text")
           print(f"PLAIN SCRIPT SPLIT TEST OK — {len(scenes)} scenes, full text preserved")
           PY
