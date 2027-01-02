@@ -33,6 +33,8 @@ def main():
         communicate = edge_tts.Communicate(args.script, "ta-IN-ValluvarNeural", rate="+3%", volume="+0%")
         await communicate.save(str(voice))
     asyncio.run(tts())
+    if not voice.exists() or voice.stat().st_size < 1024:
+        raise RuntimeError("Tamil TTS did not produce a valid audio file; refusing to mux an empty narration track.")
 
     class QuietHandler(SimpleHTTPRequestHandler):
         def log_message(self, *_): pass
