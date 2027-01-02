@@ -63,25 +63,34 @@ def image_prompt(scene, shot_index=0):
             "cohesive muted teal and warm amber color grade, shallow depth of field, composition with clear negative space, "
             "no text, no letters, no logos, no watermark. "+shot+". Scene: "+base)
 
+_last_ai_image_request = 0.0
+
 def download_ai_image(prompt,path,w,h):
-    # Pollinations public image endpoint; no API key. Retry before provider fallbacks.
+    # Use Pollinations' documented free Classic endpoint (SANA): no Flux model
+    # selector, no API key, max 768px, and at least 45s between requests per IP.
+    global _last_ai_image_request
     from urllib.parse import quote
+    wait=max(0.0,46.0-(time.monotonic()-_last_ai_image_request))
+    if wait:
+        print(f"AI IMAGE rate-limit wait: {wait:.1f}s",flush=True)
+        time.sleep(wait)
     url="https://image.pollinations.ai/prompt/"+quote(prompt,safe="")
-    for attempt in range(1,4):
-        try:
-            r=requests.get(url,params={"width":w,"height":h,"model":"flux","nologo":"true"},timeout=90)
-            r.raise_for_status()
-            if len(r.content)<12000: raise RuntimeError("AI image response too small")
-            Path(path).write_bytes(r.content)
-            from PIL import Image
-            with Image.open(path) as im: im.verify()
-            print(f"AI IMAGE OK — scene prompt generated ({len(r.content)} bytes)",flush=True)
-            return True
-        except Exception as exc:
-            print(f"AI IMAGE retry {attempt}/3: {exc}",flush=True)
-            Path(path).unlink(missing_ok=True)
-            if attempt<3: time.sleep(attempt*2)
-    return False
+    _last_ai_image_request=time.monotonic()
+    try:
+        width=min(768,int(w))
+        height=min(768,int(h))
+        r=requests.get(url,params={"width":width,"height":height},timeout=120)
+        r.raise_for_status()
+        if len(r.content)<12000: raise RuntimeError("AI image response too small")
+        Path(path).write_bytes(r.content)
+        from PIL import Image
+        with Image.open(path) as im: im.verify()
+        print(f"AI IMAGE OK — Pollinations Classic SANA ({len(r.content)} bytes)",flush=True)
+        return True
+    except Exception as exc:
+        print(f"AI IMAGE FAILED — Pollinations Classic: {exc}",flush=True)
+        Path(path).unlink(missing_ok=True)
+        return False
 
 def find_stock_image(query,path):
     key=os.getenv("PIXABAY_API_KEY","")
