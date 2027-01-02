@@ -22,6 +22,12 @@ on:
         default: "true"
         type: choice
         options: ["true", "false"]
+      background_mode:
+        description: Scene background source
+        required: true
+        default: ai_image
+        type: choice
+        options: [ai_image, image, video]
 permissions:
   contents: read
 jobs:
@@ -47,8 +53,9 @@ jobs:
           SCRIPT: ${{ inputs.script }}
           LANGUAGE: ${{ inputs.language }}
           YOUTUBE_MODE: ${{ inputs.youtube_mode }}
+          BACKGROUND_MODE: ${{ inputs.background_mode }}
         run: |
-          python engine/main.py --topic "$TOPIC" --script "$SCRIPT" --language "$LANGUAGE" --youtube-mode "$YOUTUBE_MODE" --output vickxx-reel.mp4
+          python engine/main.py --topic "$TOPIC" --script "$SCRIPT" --language "$LANGUAGE" --youtube-mode "$YOUTUBE_MODE" --background-mode "$BACKGROUND_MODE" --output vickxx-reel.mp4
       - name: Test bilingual title fonts
         env:
           PYTHONPATH: engine
