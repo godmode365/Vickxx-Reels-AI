@@ -45,6 +45,20 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-noto-core
       - name: Install engine dependencies
         run: python -m pip install --upgrade pip && pip install -r engine/requirements.txt
+      - name: Preflight engine and plain-script splitter
+        env:
+          PYTHONPATH: engine
+        run: |
+          python -m compileall -q engine
+          python - <<'PY'
+          from split_script import split_script
+          sample = "Phone addiction உங்க life-ஐ silent-ஆ control பண்ணுது.\\nகாலைல எழுந்த உடனே நீங்க phone check பண்றீங்களா?\\nஅப்படின்னா உங்க focus already போயிடுச்சு.\\nFirst rule, எழுந்த 30 minutes phone தொடாதீங்க.\\nSecond rule, notification எல்லாம் off பண்ணிடுங்க.\\nThird rule, phone-ஐ வேற room-ல வச்சுட்டு sleep பண்ணுங்க.\\nSmall habit தான், ஆனா உங்க discipline மாறும்.\\nஇன்னைக்கே start பண்ணுங்க, உங்க time உங்க control-ல வரும்."
+          scenes = split_script(sample, "Phone-ஐ விட்டு வாழ்க்கையை மாற்றுவது எப்படி")
+          assert scenes and scenes[0]["kind"] == "intro"
+          assert scenes[-1]["kind"] == "ending"
+          assert "".join(x["text"] for x in scenes).replace(" ", "") == sample.replace(" ", "")
+          print(f"SPLITTER PREFLIGHT OK — {len(scenes)} scenes; full script preserved")
+          PY
       - name: Save scene plan
         env:
           TOPIC: ${{ inputs.topic }}
