@@ -18,38 +18,74 @@ def font_pair(size):
     latin=["/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
     def load(paths):
         for p in paths:
-            if Path(p).exists():return ImageFont.truetype(p,size)
+            if Path(p).exists():
+                try:return ImageFont.truetype(p,size,layout_engine=ImageFont.Layout.RAQM)
+                except Exception:return ImageFont.truetype(p,size)
         return ImageFont.load_default()
     return load(tamil),load(latin)
-def is_tamil(c):return 0x0B80<=ord(c)<=0x0BFF
-def draw_mixed(draw,xy,text,tf,lf,fill):
-    x,y=xy;runs=[]
+
+def is_tamil(c):
+    return 0x0B80<=ord(c)<=0x0BFF
+
+def mixed_width(draw,text,tf,lf):
+    runs=[]
     for ch in text:
-        t=is_tamil(ch) or (runs and runs[-1][0] and ch in "\u200c\u200d")
-        if runs and runs[-1][0]==t:runs[-1][1]+=ch
-        else:runs.append([t,ch])
-    for t,s in runs:
-        font=tf if t else lf;draw.text((x,y),s,font=font,fill=fill,stroke_width=2,stroke_fill=(0,0,0,150));x+=draw.textlength(s,font=font)
+        tamil=is_tamil(ch) or (runs and runs[-1][0] and ch in "\u200c\u200d")
+        if runs and runs[-1][0]==tamil:runs[-1][1]+=ch
+        else:runs.append([tamil,ch])
+    return sum(draw.textlength(s,font=tf if tamil else lf) for tamil,s in runs)
+
+def draw_mixed(draw,xy,text,tf,lf,fill):
+    x,y=xy
+    runs=[]
+    for ch in text:
+        tamil=is_tamil(ch) or (runs and runs[-1][0] and ch in "\u200c\u200d")
+        if runs and runs[-1][0]==tamil:runs[-1][1]+=ch
+        else:runs.append([tamil,ch])
+    for tamil,s in runs:
+        font=tf if tamil else lf
+        draw.text((x,y),s,font=font,fill=fill,stroke_width=2,stroke_fill=(0,0,0,150))
+        x+=draw.textlength(s,font=font)
+
 def make_overlay(title,path,w,h,subtitle=""):
-    im=Image.new("RGBA",(w,h),(0,0,0,0));d=ImageDraw.Draw(im)
-    words=re.sub(r"\s+"," ",title).strip().split()[:6]
-    # Auto-fit within 82% frame width and wrap at three words.
-    size=max(30,int(w*.065));tf,lf=font_pair(size)
-    while size>24:
-        widths=[]
-        for line in [" ".join(words[i:i+3]) for i in range(0,len(words),3)]:
-            width=sum(d.textlength(m.group(),font=tf if any(is_tamil(c) for c in m.group()) else lf) for m in re.finditer(r"[\u0B80-\u0BFF\u200c\u200d]+|[^\u0B80-\u0BFF]+",line))
-            widths.append(width)
-        if not widths or max(widths)<w*.82:break
-        size-=2;tf,lf=font_pair(size)
-    lines=[" ".join(words[i:i+3]) for i in range(0,len(words),3)] or ["Scene"]
-    lineh=int(size*1.35);y=int(h*.38)-(len(lines)*lineh)//2
+    im=Image.new("RGBA",(w,h),(0,0,0,0))
+    d=ImageDraw.Draw(im)
+    words=re.sub(r"\s+"," ",title).strip().split() or ["Scene"]
+    words=words[:14]
+    size=max(26,int(w*.064))
+    max_width=w*.82
+    while size>22:
+        tf,lf=font_pair(size)
+        lines=[]
+        current=""
+        for word in words:
+            trial=(current+" "+word).strip()
+            if current and mixed_width(d,trial,tf,lf)>max_width:
+                lines.append(current)
+                current=word
+            else:
+                current=trial
+        if current:lines.append(current)
+        if all(mixed_width(d,line,tf,lf)<=max_width for line in lines):
+            break
+        size-=2
+    lineh=int(size*1.3)
+    total=lineh*len(lines)
+    y=max(int(h*.18),int(h*.42-total/2))
     for line in lines:
-        width=sum(d.textlength(m.group(),font=tf if any(is_tamil(c) for c in m.group()) else lf) for m in re.finditer(r"[\u0B80-\u0BFF\u200c\u200d]+|[^\u0B80-\u0BFF]+",line))
-        draw_mixed(d,((w-width)/2,y),line,tf,lf,(255,255,255,255));y+=lineh
+        width=mixed_width(d,line,tf,lf)
+        draw_mixed(d,((w-width)/2,y),line,tf,lf,(255,255,255,255))
+        y+=lineh
     if subtitle:
-        sf=max(22,size//3);st,sl=font_pair(sf);d.text((w*.09,h*.68),subtitle[:100],font=sl,fill=(255,255,255,235),stroke_width=2,stroke_fill=(0,0,0,180))
+        sf=max(20,size//3)
+        st,sl=font_pair(sf)
+        caption=re.sub(r"\s+"," ",subtitle).strip()
+        if mixed_width(d,caption,st,sl)>w*.82:
+            while len(caption)>12 and mixed_width(d,caption,st,sl)>w*.82:
+                caption=caption[:-1]
+        draw_mixed(d,(w*.09,h*.72),caption,st,sl,(255,255,255,235))
     im.save(path)
+
 def director(scene):
     text=scene.get("text","").lower();title=scene.get("title","")
     if any(k in text for k in ["warning","danger","ஆபத்து","அபாயம்","கவனம்"]):return "warning"
