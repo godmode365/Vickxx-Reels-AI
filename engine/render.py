@@ -59,51 +59,82 @@ def director(scene):
     if any(k in text for k in ["phone","notification","instagram","whatsapp","போன்"]):return "phone"
     if any(k in text for k in ["step","method","முதலாவது","இரண்டாவது","மூன்றாவது","நான்காவது"]):return "rule"
     return "neutral"
-def make_background(scene,index,w,h,mode,used):
-    image=Path(f"work/scene-{index:02d}.jpg")
-    prompt=image_prompt(scene)
+def make_background(scene,index,shot_index,w,h,mode,used):
+    image=Path(f"work/scene-{index:02d}-shot-{shot_index:02d}.jpg")
+    prompt=image_prompt(scene,shot_index)
+    query=keywords(scene["text"])
+    shot_terms=["wide establishing","medium scene","close-up detail","over-the-shoulder"]
+    query=(query+" "+shot_terms[shot_index % len(shot_terms)])[:180]
     if mode=="ai_image":
         if not download_ai_image(prompt,image,w,h):
-            if not find_stock_image(keywords(scene["text"]),image):
-                clip=Path(f"work/clip-{index:02d}.mp4")
-                if find_clip(keywords(scene["text"]),clip,used):return ("video",clip)
+            if not find_stock_image(query,image):
+                clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
+                if find_clip(query,clip,used):return ("video",clip)
                 return ("gradient",None)
     elif mode=="image":
-        if not find_stock_image(keywords(scene["text"]),image):
+        if not find_stock_image(query,image):
             if not download_ai_image(prompt,image,w,h):
-                clip=Path(f"work/clip-{index:02d}.mp4")
-                if find_clip(keywords(scene["text"]),clip,used):return ("video",clip)
+                clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
+                if find_clip(query,clip,used):return ("video",clip)
                 return ("gradient",None)
     else:
-        clip=Path(f"work/clip-{index:02d}.mp4")
-        if find_clip(keywords(scene["text"]),clip,used):return ("video",clip)
-        if not find_stock_image(keywords(scene["text"]),image) and not download_ai_image(prompt,image,w,h):return ("gradient",None)
+        clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
+        if find_clip(query,clip,used):return ("video",clip)
+        if not find_stock_image(query,image) and not download_ai_image(prompt,image,w,h):return ("gradient",None)
     return ("image",image)
+
+
 def render(scenes,youtube,out,background_mode="ai_image"):
-    w,h=(1920,1080) if youtube else (1080,1920);Path("work").mkdir(exist_ok=True)
-    used=set();parts=[]
+    w,h=(1920,1080) if youtube else (1080,1920)
+    Path("work").mkdir(exist_ok=True)
+    used=set()
+    parts=[]
     for i,scene in enumerate(scenes,1):
         audio=Path(f"work/voice-{i:02d}.mp3")
-        if not audio.exists() or audio.stat().st_size<800:raise RuntimeError(f"TTS missing for scene {i}")
-        seconds=duration(audio);kind,source=make_background(scene,i,w,h,background_mode,used)
-        visual=Path(f"work/visual-{i:02d}.mp4")
-        frames=max(1,int(seconds*25));effect=director(scene)
-        if kind=="image":
-            # Continuous slow Ken Burns movement; never a static still.
-            run(["ffmpeg","-y","-loop","1","-i",str(source),"-t",str(seconds),"-vf",f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},zoompan=z='min(zoom+0.00035,1.16)':d={frames}:s={w}x{h}:fps=25,eq=brightness=-0.10:saturation=0.88,format=yuv420p","-an","-c:v","libx264","-preset","veryfast",str(visual)])
-        elif kind=="video":
-            run(["ffmpeg","-y","-stream_loop","-1","-i",str(source),"-t",str(seconds),"-vf",f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=25,eq=brightness=-0.12:saturation=0.9,format=yuv420p","-an","-c:v","libx264","-preset","veryfast",str(visual)])
-        else:
-            run(["ffmpeg","-y","-f","lavfi","-i",f"color=c=0x263044:s={w}x{h}:r=25","-t",str(seconds),"-vf","format=yuv420p","-an","-c:v","libx264","-preset","ultrafast",str(visual)])
-        overlay=Path(f"work/overlay-{i:02d}.png");make_overlay(scene["title"],overlay,w,h)
-        # Animated title overlay fades in, holds, then fades out; meaning-specific grade accents.
+        if not audio.exists() or audio.stat().st_size<800:
+            raise RuntimeError(f"TTS missing for scene {i}")
+        seconds=duration(audio)
+        shot_count=max(1,int((seconds+6.999)//7))
+        shot_duration=seconds/shot_count
+        shot_parts=[]
+        effect=director(scene)
+        for shot in range(shot_count):
+            kind,source=make_background(scene,i,shot,w,h,background_mode,used)
+            visual=Path(f"work/visual-{i:02d}-shot-{shot+1:02d}.mp4")
+            frames=max(1,int(shot_duration*25))
+            if kind=="image":
+                run(["ffmpeg","-y","-loop","1","-i",str(source),"-t",str(shot_duration),"-vf",
+                     f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},zoompan=z='min(zoom+0.00055,1.16)':d={frames}:s={w}x{h}:fps=25,eq=brightness=-0.10:saturation=0.88,format=yuv420p",
+                     "-an","-c:v","libx264","-preset","veryfast",str(visual)])
+            elif kind=="video":
+                run(["ffmpeg","-y","-stream_loop","-1","-i",str(source),"-t",str(shot_duration),"-vf",
+                     f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=25,zoompan=z='min(zoom+0.0002,1.08)':d={frames}:s={w}x{h}:fps=25,eq=brightness=-0.12:saturation=0.9,format=yuv420p",
+                     "-an","-c:v","libx264","-preset","veryfast",str(visual)])
+            else:
+                run(["ffmpeg","-y","-f","lavfi","-i",f"color=c=0x263044:s={w}x{h}:r=25","-t",str(shot_duration),
+                     "-vf","format=yuv420p","-an","-c:v","libx264","-preset","ultrafast",str(visual)])
+            shot_parts.append(visual)
+            print(f"VISUAL OK — scene {i}/{len(scenes)} shot {shot+1}/{shot_count} ({kind})",flush=True)
+        shot_manifest=Path(f"work/scene-{i:02d}-shots.txt")
+        shot_manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in shot_parts),encoding="utf-8")
+        scene_visual=Path(f"work/scene-visual-{i:02d}.mp4")
+        run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(shot_manifest),"-an","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",str(scene_visual)])
+        overlay=Path(f"work/overlay-{i:02d}.png")
+        make_overlay(scene["title"],overlay,w,h)
         accent={"warning":"0x7b2525","success":"0x6d5a20","question":"0x263d65","morning":"0x78552a","phone":"0x243d58","rule":"0x35415c","neutral":"0x263044"}[effect]
         finished=Path(f"work/final-scene-{i:02d}.mp4")
-        run(["ffmpeg","-y","-i",str(visual),"-i",str(overlay),"-i",str(audio),"-filter_complex",f"[0:v]drawbox=x=0:y=0:w=iw:h=ih:color={accent}@0.08:t=fill[base];[base][1:v]overlay=x='(W-w)/2':y='(H-h)/2+12-12*min(t/0.35,1)':enable='lt(t,4)',fade=t=in:st=0:d=0.35:alpha=0,format=yuv420p[v]","-map","[v]","-map","2:a:0","-t",str(seconds),"-c:v","libx264","-preset","veryfast","-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-shortest",str(finished)])
-        parts.append(finished);print(f"DIRECTOR OK — scene {i}/{len(scenes)} style={effect} background={kind}",flush=True)
-    manifest=Path("work/all-scenes.txt");manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in parts),encoding="utf-8")
-    run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",out])
-    probe_data=probe(out);aud=[s for s in probe_data["streams"] if s.get("codec_type")=="audio"]
+        run(["ffmpeg","-y","-i",str(scene_visual),"-i",str(overlay),"-i",str(audio),"-filter_complex",
+             f"[0:v]drawbox=x=0:y=0:w=iw:h=ih:color={accent}@0.08:t=fill[base];[base][1:v]overlay=x='(W-w)/2':y='(H-h)/2+12-12*min(t/0.35,1)':enable='lt(t,3.2)',fade=t=in:st=0:d=0.35:alpha=0,format=yuv420p[v]",
+             "-map","[v]","-map","2:a:0","-t",str(seconds),"-c:v","libx264","-preset","veryfast",
+             "-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-shortest",str(finished)])
+        parts.append(finished)
+        print(f"DIRECTOR OK — scene {i}/{len(scenes)} style={effect} shots={shot_count}",flush=True)
+    manifest=Path("work/all-scenes.txt")
+    manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in parts),encoding="utf-8")
+    run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-map","0:v:0","-map","0:a:0",
+         "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-movflags","+faststart",out])
+    probe_data=probe(out)
+    aud=[s for s in probe_data["streams"] if s.get("codec_type")=="audio"]
     if not aud:raise RuntimeError("Final MP4 missing narration audio")
     p=subprocess.run(["ffmpeg","-hide_banner","-i",str(out),"-vn","-af","volumedetect","-f","null","-"],capture_output=True,text=True)
     m=re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB",p.stderr)
