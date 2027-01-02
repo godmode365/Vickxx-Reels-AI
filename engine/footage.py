@@ -53,3 +53,51 @@ def find_clip(query,path,used_ids):
         if attempt<3: time.sleep(attempt)
     print('FOOTAGE fallback: unique generated gradient for this scene',flush=True)
     return False
+
+
+def image_prompt(scene):
+    base=keywords(scene.get("text",""))
+    return ("Cinematic photorealistic documentary still, realistic natural lighting, premium YouTube filmmaking, "
+            "cohesive muted teal and warm amber color grade, shallow depth of field, composition with clear negative space, "
+            "no text, no letters, no logos, no watermark. Scene: "+base)
+
+def download_ai_image(prompt,path,w,h):
+    # Pollinations public image endpoint; no API key. Retry before provider fallbacks.
+    from urllib.parse import quote
+    url="https://image.pollinations.ai/prompt/"+quote(prompt,safe="")
+    for attempt in range(1,4):
+        try:
+            r=requests.get(url,params={"width":w,"height":h,"model":"flux","nologo":"true"},timeout=90)
+            r.raise_for_status()
+            if len(r.content)<12000: raise RuntimeError("AI image response too small")
+            Path(path).write_bytes(r.content)
+            from PIL import Image
+            with Image.open(path) as im: im.verify()
+            print(f"AI IMAGE OK — scene prompt generated ({len(r.content)} bytes)",flush=True)
+            return True
+        except Exception as exc:
+            print(f"AI IMAGE retry {attempt}/3: {exc}",flush=True)
+            Path(path).unlink(missing_ok=True)
+            if attempt<3: time.sleep(attempt*2)
+    return False
+
+def find_stock_image(query,path):
+    key=os.getenv("PIXABAY_API_KEY","")
+    if key:
+        try:
+            data=requests.get("https://pixabay.com/api/",params={"key":key,"q":query,"image_type":"photo","safesearch":"true","per_page":20},timeout=25).json()
+            for hit in data.get("hits",[]):
+                url=hit.get("largeImageURL") or hit.get("webformatURL")
+                if url and fetch(url,path):
+                    print("STOCK IMAGE OK — Pixabay",flush=True); return True
+        except Exception as exc: print(f"Pixabay image fallback: {exc}",flush=True)
+    key=os.getenv("PEXELS_API_KEY","")
+    if key:
+        try:
+            data=requests.get("https://api.pexels.com/v1/search",params={"query":query,"per_page":20},headers={"Authorization":key},timeout=25).json()
+            for hit in data.get("photos",[]):
+                url=hit.get("src",{}).get("large2x") or hit.get("src",{}).get("large")
+                if url and fetch(url,path):
+                    print("STOCK IMAGE OK — Pexels",flush=True); return True
+        except Exception as exc: print(f"Pexels image fallback: {exc}",flush=True)
+    return False
