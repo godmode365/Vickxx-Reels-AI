@@ -1,0 +1,60 @@
+name: Cartoon Mode 15-second E2E
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "cartoon/**"
+      - ".github/workflows/cartoon-mode.yml"
+permissions:
+  contents: read
+jobs:
+  cartoon-15s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Install browser renderer
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r cartoon/requirements.txt
+          python -m playwright install --with-deps chromium
+          mkdir -p node_modules/three
+          npm install --prefix . --no-save three@0.182.0
+      - name: Render 15-second Tamil cartoon
+        run: |
+          python cartoon/render.py --script "எனக்கு மின்னல் சக்தி கிடைத்தது. எல்லோரும் சந்தோஷம். ஆனால் ஒரு நாள், என் சுத்தியல் கீழே விழுந்தது. காட்டுக்குள் தனியாகப் போனேன். அப்போதுதான் புரிந்தது, சக்தி இல்லை, தைரியம்தான் ஹீரோ." --output cartoon-test.mp4
+      - name: Validate MP4, duration, dimensions, and audio
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          p=Path("cartoon-test.mp4")
+          assert p.exists() and p.stat().st_size>50000, "MP4 missing or too small"
+          x=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(p)],text=True))
+          v=next(s for s in x["streams"] if s["codec_type"]=="video")
+          a=next(s for s in x["streams"] if s["codec_type"]=="audio")
+          d=float(x["format"]["duration"])
+          assert (v["width"],v["height"])==(1080,1920), (v["width"],v["height"])
+          assert abs(d-15)<0.2, d
+          assert a["codec_name"]=="aac", a
+          print(f"CARTOON E2E PASS: {d:.2f}s, 1080x1920, {v['codec_name']}, {a['codec_name']}, {p.stat().st_size} bytes")
+          PY
+      - name: Upload 15-second MP4 and render report
+        uses: actions/upload-artifact@v4
+        with:
+          name: vickxx-cartoon-15s
+          path: |
+            cartoon-test.mp4
+            cartoon-output/report.json
+          if-no-files-found: error
+          retention-days: 14
