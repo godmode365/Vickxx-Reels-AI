@@ -12,7 +12,7 @@ def main():
     parser.add_argument("--script", required=True)
     parser.add_argument("--language", choices=["ta", "en"], default="ta")
     parser.add_argument("--youtube-mode", choices=["true", "false"], default="true")
-    parser.add_argument("--background-mode", choices=["ai_image", "image", "video"], default="ai_image")
+    parser.add_argument("--background-mode", choices=["video", "ai_image", "mix"], default="mix")
     parser.add_argument("--output", default="vickxx-reel.mp4")
     parser.add_argument("--stage", choices=["all", "split", "tts", "render"], default="all")
     args = parser.parse_args()
