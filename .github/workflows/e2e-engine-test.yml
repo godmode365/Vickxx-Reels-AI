@@ -68,7 +68,7 @@ jobs:
             q=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],text=True))
             if q<=0 or p.stat().st_size<800: raise SystemExit("Invalid narration: "+str(p))
           v=subprocess.run(["ffmpeg","-hide_banner","-i",str(mp4),"-vn","-af","volumedetect","-f","null","-"],capture_output=True,text=True)
-          m=re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB",v.stderr)
+          m=re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB",v.stderr)
           if not m or float(m.group(1))<=-55: raise SystemExit("Narration missing or silent")
           Path("inspection").mkdir(exist_ok=True)
           for i,sec in enumerate([1,min(5,duration/3),min(10,duration/2),max(1,duration-1)]):
