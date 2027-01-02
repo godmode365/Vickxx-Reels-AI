@@ -144,7 +144,7 @@ def render(scenes,youtube,out,background_mode="ai_image"):
                      "-an","-c:v","libx264","-preset","veryfast",str(visual)])
             elif kind=="video":
                 run(["ffmpeg","-y","-stream_loop","-1","-i",str(source),"-t",str(shot_duration),"-vf",
-                     f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=25,zoompan=z='min(zoom+0.0002,1.08)':d={frames}:s={w}x{h}:fps=25,eq=brightness=-0.12:saturation=0.9,format=yuv420p",
+                     f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=25,zoompan=z='min(zoom+0.0002,1.08)':d=1:s={w}x{h}:fps=25,eq=brightness=-0.12:saturation=0.9,format=yuv420p",
                      "-an","-c:v","libx264","-preset","veryfast",str(visual)])
             else:
                 run(["ffmpeg","-y","-f","lavfi","-i",f"color=c=0x263044:s={w}x{h}:r=25","-t",str(shot_duration),
