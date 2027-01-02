@@ -6,7 +6,7 @@ from footage import find_clip,keywords
 def run(cmd):
     p=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     if p.returncode:
-        raise RuntimeError(f"Command failed ({p.returncode}): {' '.join(map(str,cmd))}\\n{p.stderr[-5000:]}")
+        raise RuntimeError(f"Command failed ({p.returncode}): {' '.join(map(str,cmd))}\n{p.stderr[-5000:]}")
     return p
 
 def duration(path):
@@ -108,12 +108,12 @@ def render(scenes,youtube,out):
         run(["ffmpeg","-y","-i",str(bg),"-i",str(audio),"-map","0:v:0","-map","1:a:0","-t",str(seconds),"-c:v","copy","-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-shortest",str(voiced)])
         segment=Path(f"work/segment-{i:02d}.mp4")
         manifest=Path(f"work/scene-list-{i:02d}.txt")
-        manifest.write_text(f"file '{title.resolve()}'\\nfile '{voiced.resolve()}'\\n",encoding="utf-8")
+        manifest.write_text(f"file '{title.resolve()}'\nfile '{voiced.resolve()}'\n",encoding="utf-8")
         run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-c","copy",str(segment)])
         parts.append(segment)
         print(f"RENDER OK — scene {i}/{len(scenes)}; narration {seconds:.2f}s",flush=True)
     manifest=Path("work/all-scenes.txt")
-    manifest.write_text("".join(f"file '{p.resolve()}'\\n" for p in parts),encoding="utf-8")
+    manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in parts),encoding="utf-8")
     run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-map","0:v:0","-map","0:a:0","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-movflags","+faststart",out])
     audio_check(out)
     print("RENDER OK — video and narration muxed",flush=True)
