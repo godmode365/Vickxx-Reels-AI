@@ -34,8 +34,8 @@ def transliterate_word(word):
     return "".join(out) or word
 def tamil_phonetic(text):
     for word in sorted(WORDS,key=len,reverse=True):
-        text=re.sub(r"(?i)\\b"+re.escape(word)+r"\\b",WORDS[word],text)
-    return re.sub(r"\\b[A-Za-z][A-Za-z'-]*\\b",lambda m:transliterate_word(m.group(0)),text)
+        text=re.sub(r"(?i)\b"+re.escape(word)+r"\b",WORDS[word],text)
+    return re.sub(r"\b[A-Za-z][A-Za-z'-]*\b",lambda m:transliterate_word(m.group(0)),text)
 async def save(text,voice,path):await edge_tts.Communicate(text,voice).save(str(path))
 def synthesize(text,language,out_path):
     voice="ta-IN-ValluvarNeural" if language=="ta" else "en-US-JennyNeural"
