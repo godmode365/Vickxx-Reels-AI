@@ -1,0 +1,82 @@
+import * as THREE from "/node_modules/three/build/three.module.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x111b36);
+scene.fog = new THREE.Fog(0x111b36, 14, 38);
+const camera = new THREE.PerspectiveCamera(42, 540/960, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
+renderer.setSize(540,960); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc7e4ff,0x3d2740,2.0));
+const key = new THREE.DirectionalLight(0xffe0a8,3.2); key.position.set(-5,9,8); key.castShadow=true; scene.add(key);
+const fill = new THREE.PointLight(0x48aaff,35,22); fill.position.set(4,4,4); scene.add(fill);
+const mat=(color,roughness=.72,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const floorMat=mat(0x243047);
+function box(parent,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+const ground=box(scene,50,.4,50,floorMat,0,-.25,0);
+const hero=new THREE.Group(); hero.position.set(0,0,0); scene.add(hero);
+const skin=mat(0x9a603c), shirt=mat(0x176b78), pants=mat(0x273b64), boots=mat(0x392b2b), hair=mat(0x171a24), white=mat(0xffffff), dark=mat(0x17131b), gold=mat(0xf4bd4f,0.3,.5);
+box(hero,1.25,1.35,.72,shirt,0,1.55,0);
+const head=box(hero,1.2,1.12,1.05,skin,0,2.85,0);
+box(hero,1.22,.28,1.08,hair,0,3.42,-.01);
+box(hero,.28,.22,1.08,hair,-.43,3.27,.0); box(hero,.28,.22,1.08,hair,.43,3.27,.0);
+const eyeL=box(hero,.15,.18,.08,white,-.25,2.96,.55), eyeR=box(hero,.15,.18,.08,white,.25,2.96,.55);
+const pupilL=box(hero,.07,.10,.04,dark,-.25,2.95,.61), pupilR=box(hero,.07,.10,.04,dark,.25,2.95,.61);
+const mouth=box(hero,.32,.055,.06,dark,0,2.63,.55);
+const tearMat=new THREE.MeshStandardMaterial({color:0x59caff,emissive:0x248dff,emissiveIntensity:1.2});
+const tear=box(hero,.07,.2,.07,tearMat,.42,2.72,.61); tear.visible=false;
+const armL=box(hero,.35,1.05,.4,skin,-.86,1.58,0), armR=box(hero,.35,1.05,.4,skin,.86,1.58,0);
+const legL=box(hero,.42,.95,.48,pants,-.34,.4,0), legR=box(hero,.42,.95,.48,pants,.34,.4,0);
+box(hero,.5,.22,.62,boots,-.34,-.12,.04); box(hero,.5,.22,.62,boots,.34,-.12,.04);
+const emblem=box(hero,.32,.32,.08,gold,0,1.62,.4);
+const hammer=new THREE.Group(); scene.add(hammer);
+box(hammer,.18,1.0,.18,mat(0x8a542c),0,.5,0); box(hammer,.9,.4,.38,mat(0x657487,.25,.7),0,1.05,0);
+hammer.position.set(2.0,.0,0); hammer.rotation.z=-.6;
+const rainGeo=new THREE.BufferGeometry(); const rainCount=380; const rainPos=new Float32Array(rainCount*3);
+for(let i=0;i<rainCount;i++){rainPos[i*3]=(Math.random()-.5)*18;rainPos[i*3+1]=Math.random()*13;rainPos[i*3+2]=(Math.random()-.5)*12;}
+rainGeo.setAttribute("position",new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0x80caff,size:.055,transparent:true,opacity:.75})); scene.add(rain); rain.visible=false;
+const sparks=new THREE.Group(); scene.add(sparks);
+for(let i=0;i<90;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(.035,6,6),new THREE.MeshBasicMaterial({color:i%3?0x6eeaff:0xffe38a}));sparks.add(s);s.userData.phase=Math.random()*6.28;s.userData.radius=1.2+Math.random()*1.7;}
+const lightning=new THREE.Group();scene.add(lightning);
+const boltMat=new THREE.MeshBasicMaterial({color:0x83eaff});
+for(let b=0;b<4;b++){const pts=[];let x=(b-1.5)*1.2;pts.push(new THREE.Vector3(x,7,0));for(let k=0;k<7;k++)pts.push(new THREE.Vector3(x+(Math.random()-.5)*1.3,7-k*.85,0));const geo=new THREE.BufferGeometry().setFromPoints(pts);lightning.add(new THREE.Line(geo,boltMat));}
+lightning.visible=false;
+const props=new THREE.Group();scene.add(props);
+function clearProps(){while(props.children.length){const o=props.children.pop();o.parent=null;}}
+function temple(){clearProps();const stone=mat(0xb88759), roof=mat(0x9a4537), flag=mat(0xf5bd45);
+ for(let i=-2;i<=2;i++){box(props,.42,4,.42,stone,i*2.3,1.8,-4);box(props,2.2,.35,.7,stone,i*2.3,3.85,-4);}
+ box(props,12,.45,1.0,roof,0,4.2,-4);box(props,8,.6,.9,roof,0,4.65,-4);
+ for(let i=0;i<9;i++){const f=box(props,.12,.8,.05,flag,-5+i*1.25,5.3,-3.7);f.rotation.z=(i%2?-.18:.18);}
+ for(let i=0;i<12;i++){const c=box(props,.18,.18,.18,mat(i%2?0xff7b38:0xffdf74),-5+Math.random()*10,Math.random()*2+.4,-1-Math.random()*3);c.rotation.set(Math.random(),Math.random(),Math.random());}
+}
+function forest(){clearProps();const trunk=mat(0x4c352c),leaf=mat(0x1d694b);
+ for(let i=0;i<13;i++){let x=(i-6)*1.55;box(props,.42,3,.42,trunk,x,1.1,-4-(i%3));const crown=box(props,1.8,2,1.5,leaf,x,3.1,-4-(i%3));crown.rotation.y=i*.6;}
+}
+function city(){clearProps();for(let i=0;i<9;i++){const h=3+(i%4)*1.2;box(props,1.5,h,1.5,mat(0x334969),-7+i*1.75,h/2,-8);}}
+temple();
+const sky=new THREE.Color(0x172a4b);
+function setFace(mode){tear.visible=mode==="sad";mouth.scale.y=mode==="happy"?.55:mode==="sad"?1.4:1;mouth.position.y=mode==="happy"?2.58:2.63;eyeL.material=mode==="power"?mat(0x7ff5ff,0.2,0,):white;eyeR.material=eyeL.material;}
+window.renderCartoonFrame=(frame)=>{
+ const t=frame/25, sceneId=Math.min(2,Math.floor(t/5)), local=t-sceneId*5;
+ if(sceneId===0){scene.background.set(0x5b8fc1);scene.fog.color.set(0x5b8fc1);temple();rain.visible=false;lightning.visible=false;hammer.visible=false;setFace("happy");key.color.set(0xffd59a);fill.color.set(0xffa23d);}
+ if(sceneId===1){scene.background.set(0x283b55);scene.fog.color.set(0x283b55);rain.visible=true;lightning.visible=false;hammer.visible=true;setFace("sad");key.color.set(0x9ab8df);fill.color.set(0x315d91);hammer.position.set(1.75,.05,1.2);hammer.rotation.z=-1.25;}
+ if(sceneId===2){scene.background.set(0x071d25);scene.fog.color.set(0x071d25);forest();rain.visible=false;lightning.visible=local>1.1;hammer.visible=true;hammer.position.set(.9,.0,.5);hammer.rotation.z=-.2;setFace("power");key.color.set(0x65dfff);fill.color.set(0x39eaff);fill.intensity=local>1.1?100:35;}
+ hero.position.y=Math.sin(t*2)*.05+(sceneId===2?Math.min(.45,local*.09):0);
+ hero.rotation.y=Math.sin(local*.65)*.13+(sceneId===2?local*.14:0);
+ hero.rotation.z=sceneId===1?-.08:0;
+ armL.rotation.z=sceneId===0?-.2:sceneId===2?Math.sin(local*3)*.35:0;
+ armR.rotation.z=sceneId===0?.2:sceneId===2?-Math.sin(local*3)*.35:0;
+ const orbit=sceneId===0?0.15:sceneId===1?-.2:.25;
+ const push=sceneId===0?0:sceneId===1?-.3:.45;
+ const angle=orbit+local*.075;
+ camera.position.set(Math.sin(angle)*(8.8-push),4.0+(sceneId===2?.45:0),Math.cos(angle)*(11-push));
+ camera.lookAt(0,1.8,0);
+ if(sceneId===1){const a=rainGeo.attributes.position.array;for(let i=0;i<rainCount;i++){a[i*3+1]-=.22;if(a[i*3+1]<0)a[i*3+1]=12;}rainGeo.attributes.position.needsUpdate=true;}
+ sparks.visible=sceneId===2; sparks.children.forEach(s=>{const a=t*2+s.userData.phase;s.position.set(Math.cos(a)*s.userData.radius,1.5+Math.sin(a*1.7)*1.7,Math.sin(a)*s.userData.radius);});
+ lightning.visible=sceneId===2 && (Math.floor(local*3)%3!==0); renderer.render(scene,camera);
+};
+window.cartoonReady=true;
+window.renderCartoonFrame(0);
