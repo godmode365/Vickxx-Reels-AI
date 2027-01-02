@@ -1,4 +1,4 @@
-import re,subprocess,json,random
+import re,subprocess,json,random,shutil
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 from footage import find_clip,keywords,image_prompt,download_ai_image,find_stock_image
@@ -95,18 +95,22 @@ def director(scene):
     if any(k in text for k in ["phone","notification","instagram","whatsapp","போன்"]):return "phone"
     if any(k in text for k in ["step","method","முதலாவது","இரண்டாவது","மூன்றாவது","நான்காவது"]):return "rule"
     return "neutral"
-def make_background(scene,index,shot_index,w,h,mode,used):
+def make_background(scene,index,shot_index,w,h,mode,used,ai_cache):
     image=Path(f"work/scene-{index:02d}-shot-{shot_index:02d}.jpg")
     prompt=image_prompt(scene,shot_index)
     query=keywords(scene["text"])
     shot_terms=["wide establishing","medium scene","close-up detail","over-the-shoulder"]
     query=(query+" "+shot_terms[shot_index % len(shot_terms)])[:180]
     if mode=="ai_image":
-        if not download_ai_image(prompt,image,w,h):
-            if not find_stock_image(query,image):
-                clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
-                if find_clip(query,clip,used):return ("video",clip)
-                return ("gradient",None)
+        if index in ai_cache:
+            shutil.copyfile(ai_cache[index],image)
+            print(f"AI IMAGE REUSE — scene {index} uses its generated scene image",flush=True)
+        elif download_ai_image(prompt,image,w,h):
+            ai_cache[index]=image
+        elif not find_stock_image(query,image):
+            clip=Path(f"work/clip-{index:02d}-shot-{shot_index:02d}.mp4")
+            if find_clip(query,clip,used):return ("video",clip)
+            return ("gradient",None)
     elif mode=="image":
         if not find_stock_image(query,image):
             if not download_ai_image(prompt,image,w,h):
@@ -124,6 +128,7 @@ def render(scenes,youtube,out,background_mode="ai_image"):
     w,h=(1920,1080) if youtube else (1080,1920)
     Path("work").mkdir(exist_ok=True)
     used=set()
+    ai_cache={}
     parts=[]
     for i,scene in enumerate(scenes,1):
         audio=Path(f"work/voice-{i:02d}.mp3")
@@ -135,7 +140,7 @@ def render(scenes,youtube,out,background_mode="ai_image"):
         shot_parts=[]
         effect=director(scene)
         for shot in range(shot_count):
-            kind,source=make_background(scene,i,shot,w,h,background_mode,used)
+            kind,source=make_background(scene,i,shot,w,h,background_mode,used,ai_cache)
             visual=Path(f"work/visual-{i:02d}-shot-{shot+1:02d}.mp4")
             frames=max(1,int(shot_duration*25))
             if kind=="image":
@@ -165,6 +170,7 @@ def render(scenes,youtube,out,background_mode="ai_image"):
              "-c:a","aac","-b:a","160k","-ar","48000","-ac","2","-shortest",str(finished)])
         parts.append(finished)
         print(f"DIRECTOR OK — scene {i}/{len(scenes)} style={effect} shots={shot_count}",flush=True)
+    Path("work/ai-image-manifest.json").write_text(json.dumps({"generated_scenes":sorted(ai_cache.keys()),"generated_count":len(ai_cache)},ensure_ascii=False,indent=2),encoding="utf-8")
     manifest=Path("work/all-scenes.txt")
     manifest.write_text("".join(f"file '{p.resolve()}'\n" for p in parts),encoding="utf-8")
     run(["ffmpeg","-y","-f","concat","-safe","0","-i",str(manifest),"-map","0:v:0","-map","0:a:0",
