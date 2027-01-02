@@ -22,6 +22,6 @@ def render(scenes,youtube,out):
   if has: run(['ffmpeg','-y','-stream_loop','-1','-i',str(clip),'-t',str(seconds),'-an','-vf',f'scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=25','-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p',str(bg)])
   else: run(['ffmpeg','-y','-f','lavfi','-i',f'color=c=0x20243a:s={w}x{h}:r=25','-t',str(seconds),'-an','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p',str(bg)])
   voiced=Path(f'work/voiced-{i:02d}.mp4');run(['ffmpeg','-y','-i',str(bg),'-i',str(au),'-map','0:v','-map','1:a','-t',str(seconds),'-c:v','copy','-c:a','aac','-shortest',str(voiced)])
-  seg=Path(f'work/segment-{i:02d}.mp4');lst=Path(f'work/list-{i:02d}.txt');lst.write_text(f"file '{tv.resolve()}'\\nfile '{voiced.resolve()}'\\n")
+  seg=Path(f'work/segment-{i:02d}.mp4');lst=Path(f'work/list-{i:02d}.txt');lst.write_text(f"file '{tv.resolve()}'\nfile '{voiced.resolve()}'\n")
   run(['ffmpeg','-y','-f','concat','-safe','0','-i',str(lst),'-c','copy',str(seg)]);parts.append(seg);print(f'RENDER scene {i}/{len(scenes)} OK',flush=True)
- lst=Path('work/concat.txt');lst.write_text(''.join(f"file '{p.resolve()}'\\n" for p in parts));run(['ffmpeg','-y','-f','concat','-safe','0','-i',str(lst),'-c','copy','-movflags','+faststart',out]);print('RENDER OK',flush=True)
+ lst=Path('work/concat.txt');lst.write_text(''.join(f"file '{p.resolve()}'\n" for p in parts));run(['ffmpeg','-y','-f','concat','-safe','0','-i',str(lst),'-c','copy','-movflags','+faststart',out]);print('RENDER OK',flush=True)
