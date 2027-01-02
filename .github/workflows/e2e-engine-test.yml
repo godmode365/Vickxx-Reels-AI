@@ -6,6 +6,8 @@ on:
       - "engine/**"
       - ".github/workflows/vickxx-reel.yml"
       - ".github/workflows/e2e-engine-test.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
