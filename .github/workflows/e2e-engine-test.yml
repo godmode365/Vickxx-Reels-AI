@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-actions: write
+  actions: write
 jobs:
   e2e:
     runs-on: ubuntu-latest
