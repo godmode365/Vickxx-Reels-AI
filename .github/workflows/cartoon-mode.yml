@@ -1,6 +1,11 @@
 name: Cartoon Mode 15-second E2E
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        description: Tamil story script
+        required: true
+        type: string
   push:
     paths:
       - "cartoon/**"
@@ -31,8 +36,10 @@ jobs:
           mkdir -p node_modules/three
           npm install --prefix . --no-save three@0.182.0
       - name: Render 15-second Tamil cartoon
+        env:
+          CARTOON_SCRIPT: ${{ inputs.script }}
         run: |
-          python cartoon/render.py --script "எனக்கு மின்னல் சக்தி கிடைத்தது. எல்லோரும் சந்தோஷம். ஆனால் ஒரு நாள், என் சுத்தியல் கீழே விழுந்தது. காட்டுக்குள் தனியாகப் போனேன். அப்போதுதான் புரிந்தது, சக்தி இல்லை, தைரியம்தான் ஹீரோ." --output cartoon-test.mp4
+          python cartoon/render.py --script "$CARTOON_SCRIPT" --output cartoon-test.mp4
       - name: Validate MP4, duration, dimensions, and audio
         run: |
           python - <<'PY'
