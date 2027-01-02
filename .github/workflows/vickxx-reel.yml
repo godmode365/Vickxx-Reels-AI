@@ -11,8 +11,9 @@ on:
         required: true
         type: string
       video_terms:
-        description: "English Pixabay stock-video search keywords"
-        required: true
+        description: "Optional Pixabay keywords; leave blank to auto-generate"
+        required: false
+        default: ""
         type: string
       voice_name:
         description: "Tamil Edge TTS voice"
@@ -93,6 +94,62 @@ jobs:
           print("Subtitle provider setting updated:", found_subtitle)
           print("YouTube mode subtitle provider:", "disabled" if youtube_mode else "edge")
           PY
+      - name: Create Tamil voice track with English-word phonetics
+        if: inputs.youtube_mode == 'true'
+        env:
+          VIDEO_SCRIPT: \${{ inputs.video_script }}
+        run: |
+          python - <<'PY'
+          import asyncio
+          import os
+          import re
+          import edge_tts
+
+          WORDS = {
+              "method": "மெத்தட்", "next day": "நெக்ஸ்ட் டே", "simple": "சிம்பிள்",
+              "phone": "போன்", "alarm": "அலாரம்", "focus": "ஃபோகஸ்",
+              "youtube": "யூடியூப்", "video": "வீடியோ", "timer": "டைமர்",
+              "study": "ஸ்டடி", "practice": "பிராக்டிஸ்", "important": "இம்பார்ட்டன்ட்",
+              "daily": "டெய்லி", "time": "டைம்", "task": "டாஸ்க்",
+              "success": "சக்சஸ்", "goal": "கோல்", "plan": "பிளான்",
+              "step": "ஸ்டெப்", "steps": "ஸ்டெப்ஸ்", "day": "டே",
+              "morning": "மார்னிங்", "night": "நைட்", "water": "வாட்டர்",
+              "minutes": "மினிட்ஸ்", "minute": "மினிட்", "second": "செகண்ட்",
+              "seconds": "செகண்ட்ஸ்", "notification": "நோட்டிபிகேஷன்",
+              "password": "பாஸ்வேர்ட்", "successfully": "சக்சஸ்ஃபுல்லி"
+          }
+          CONS = {"ch":"ச்","sh":"ஷ்","th":"த்","dh":"த்","ph":"ஃப்","kh":"க்",
+                  "ng":"ங்","ny":"ஞ்","k":"க்","g":"க்","s":"ஸ்","j":"ஜ்",
+                  "t":"ட்","d":"ட்","n":"ன்","m":"ம்","p":"ப்","b":"ப்",
+                  "r":"ர்","l":"ல்","v":"வ்","w":"வ்","y":"ய்","h":"ஹ்",
+                  "f":"ஃப்","z":"ஸ்","c":"க்","q":"க்","x":"க்ஸ்"}
+          VOWELS = {"aa":"ஆ","ee":"ஈ","oo":"ஊ","ai":"ஐ","au":"ஔ",
+                    "a":"அ","i":"இ","u":"உ","e":"எ","o":"ஒ"}
+          def translit(word):
+              w=word.lower()
+              if w in WORDS: return WORDS[w]
+              out=[]; i=0
+              keys=sorted([*CONS,*VOWELS],key=len,reverse=True)
+              while i<len(w):
+                  k=next((x for x in keys if w.startswith(x,i)),None)
+                  if k:
+                      out.append(CONS.get(k,VOWELS.get(k,"")))
+                      i+=len(k)
+                  else: i+=1
+              return "".join(out) or word
+          def make_voice_text(source):
+              for phrase in sorted((x for x in WORDS if " " in x),key=len,reverse=True):
+                  source=re.sub(r"(?i)\b"+re.escape(phrase)+r"\b",WORDS[phrase],source)
+              return re.sub(r"\b[A-Za-z][A-Za-z0-9'-]*\b",
+                            lambda m: translit(m.group(0)),source)
+          async def main():
+              spoken=make_voice_text(os.environ["VIDEO_SCRIPT"])
+              if not spoken.strip(): raise SystemExit("Tamil voice text is empty")
+              await edge_tts.Communicate(spoken,"ta-IN-ValluvarNeural").save("youtube-voice.mp3")
+              print("Tamil-only narration generated; source script stays unchanged.")
+          asyncio.run(main())
+          PY
+
       - name: Create reel batch JSON
         env:
           VIDEO_SUBJECT: ${{ inputs.video_subject }}
@@ -110,10 +167,14 @@ jobs:
           task = {
               "video_subject": os.environ["VIDEO_SUBJECT"],
               "video_script": os.environ["VIDEO_SCRIPT"],
-              "video_terms": os.environ["VIDEO_TERMS"],
+              "video_terms": os.environ["VIDEO_TERMS"].strip() or None,
+              "match_materials_to_script": True,
+              "video_clip_duration": 10,
+              "video_clip_speed": 0.75,
+              "custom_audio_file": "youtube-voice.mp3" if youtube_mode else None,
               "video_source": "pixabay",
               "video_aspect": "9:16",
-              "voice_name": os.environ["VOICE_NAME"],
+              "voice_name": "ta-IN-ValluvarNeural" if youtube_mode else os.environ["VOICE_NAME"],
               "bgm_type": "" if youtube_mode else "random",
               "bgm_volume": 0 if youtube_mode else 0.2,
               "subtitle_enabled": False if youtube_mode else True,
