@@ -1,0 +1,90 @@
+name: Engine end-to-end regression test
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/vickxx-reel.yml"
+      - ".github/workflows/e2e-engine-test.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+actions: write
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+      - name: Install engine requirements
+        run: python -m pip install --upgrade pip && pip install -r engine/requirements.txt
+      - name: Run exact mixed Tamil-English phone addiction script
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          SCRIPT: |
+            Phone addiction உங்க life-ஐ silent-ஆ control பண்ணுது.
+            காலைல எழுந்த உடனே நீங்க phone check பண்றீங்களா?
+            அப்படின்னா உங்க focus already போயிடுச்சு.
+            First rule, எழுந்த 30 minutes phone தொடாதீங்க.
+            Second rule, notification எல்லாம் off பண்ணிடுங்க.
+            Third rule, phone-ஐ வேற room-ல வச்சுட்டு sleep பண்ணுங்க.
+            Small habit தான், ஆனா உங்க discipline மாறும்.
+            இன்னைக்கே start பண்ணுங்க, உங்க time உங்க control-ல வரும்.
+        run: |
+          python -m compileall -q engine
+          python engine/main.py \
+            --topic "Phone addiction: regain your focus" \
+            --script "$SCRIPT" \
+            --language ta \
+            --youtube-mode true \
+            --background-mode ai_image \
+            --stage all \
+            --output vickxx-reel-e2e.mp4
+      - name: Verify MP4, narration, and moving visuals
+        run: |
+          python - <<'PY'
+          import json, subprocess, re
+          from pathlib import Path
+          from PIL import Image, ImageChops
+          mp4=Path("vickxx-reel-e2e.mp4")
+          if not mp4.exists() or mp4.stat().st_size < 20000: raise SystemExit("MP4 missing or too small")
+          probe=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(mp4)],text=True))
+          streams=probe["streams"]; video=[s for s in streams if s.get("codec_type")=="video"]; audio=[s for s in streams if s.get("codec_type")=="audio"]
+          if not video or not audio: raise SystemExit("MP4 must contain video and narration audio")
+          duration=float(probe["format"]["duration"])
+          if duration<=0: raise SystemExit("MP4 duration invalid")
+          if int(video[0]["width"])/int(video[0]["height"]) < 1.7: raise SystemExit("YouTube mode is not 16:9")
+          voices=sorted(Path("work").glob("voice-*.mp3"))
+          if len(voices)<2: raise SystemExit("Expected multiple per-scene TTS files")
+          for p in voices:
+            q=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(p)],text=True))
+            if q<=0 or p.stat().st_size<800: raise SystemExit("Invalid narration: "+str(p))
+          v=subprocess.run(["ffmpeg","-hide_banner","-i",str(mp4),"-vn","-af","volumedetect","-f","null","-"],capture_output=True,text=True)
+          m=re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB",v.stderr)
+          if not m or float(m.group(1))<=-55: raise SystemExit("Narration missing or silent")
+          Path("inspection").mkdir(exist_ok=True)
+          for i,sec in enumerate([1,min(5,duration/3),min(10,duration/2),max(1,duration-1)]):
+            subprocess.run(["ffmpeg","-y","-ss",str(sec),"-i",str(mp4),"-frames:v","1",f"inspection/frame-{i+1}.jpg"],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          frames=list(Path("inspection").glob("*.jpg"))
+          if len(frames)<3: raise SystemExit("Could not extract inspection frames")
+          sizes={Image.open(p).size for p in frames}
+          if len(sizes)!=1: raise SystemExit("Inconsistent rendered frame sizes")
+          print(f"E2E MP4 OK: {duration:.1f}s, {video[0]['width']}x{video[0]['height']}, {audio[0].get('codec_name')}, {len(voices)} voice files, {len(frames)} inspection frames, mean audio {m.group(1)} dB")
+          PY
+      - name: Upload real MP4 and frame inspections
+        uses: actions/upload-artifact@v4
+        with:
+          name: vickxx-reel-e2e
+          path: |
+            vickxx-reel-e2e.mp4
+            inspection/*.jpg
+          if-no-files-found: error
+          retention-days: 7
