@@ -6,7 +6,7 @@ def run(c): subprocess.run(c,check=True,stdout=subprocess.DEVNULL,stderr=subproc
 def dur(p): return max(1,float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',str(p)],text=True).strip()))
 def make_card(t,p,w,h):
  im=Image.new('RGB',(w,h),(8,9,18));d=ImageDraw.Draw(im)
- try:f=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',max(34,w//22))
+ try:f=ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf',max(34,w//22))
  except:f=ImageFont.load_default()
  lines=textwrap.wrap(t,26 if w>1000 else 18)[:4];y=h//2-len(lines)*f.size//2
  for line in lines:
