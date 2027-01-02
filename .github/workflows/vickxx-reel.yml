@@ -97,59 +97,44 @@ jobs:
       - name: Create Tamil voice track with English-word phonetics
         if: inputs.youtube_mode == 'true'
         env:
-          VIDEO_SCRIPT: \${{ inputs.video_script }}
+          VIDEO_SCRIPT: ${{ inputs.video_script }}
         run: |
-          python - <<'PY'
-          import asyncio
-          import os
-          import re
+          cat > /tmp/create_tamil_voice.py <<'PY'
+          import asyncio, os, re, time
           import edge_tts
-
-          WORDS = {
-              "method": "மெத்தட்", "next day": "நெக்ஸ்ட் டே", "simple": "சிம்பிள்",
-              "phone": "போன்", "alarm": "அலாரம்", "focus": "ஃபோகஸ்",
-              "youtube": "யூடியூப்", "video": "வீடியோ", "timer": "டைமர்",
-              "study": "ஸ்டடி", "practice": "பிராக்டிஸ்", "important": "இம்பார்ட்டன்ட்",
-              "daily": "டெய்லி", "time": "டைம்", "task": "டாஸ்க்",
-              "success": "சக்சஸ்", "goal": "கோல்", "plan": "பிளான்",
-              "step": "ஸ்டெப்", "steps": "ஸ்டெப்ஸ்", "day": "டே",
-              "morning": "மார்னிங்", "night": "நைட்", "water": "வாட்டர்",
-              "minutes": "மினிட்ஸ்", "minute": "மினிட்", "second": "செகண்ட்",
-              "seconds": "செகண்ட்ஸ்", "notification": "நோட்டிபிகேஷன்",
-              "password": "பாஸ்வேர்ட்", "successfully": "சக்சஸ்ஃபுல்லி"
-          }
-          CONS = {"ch":"ச்","sh":"ஷ்","th":"த்","dh":"த்","ph":"ஃப்","kh":"க்",
-                  "ng":"ங்","ny":"ஞ்","k":"க்","g":"க்","s":"ஸ்","j":"ஜ்",
-                  "t":"ட்","d":"ட்","n":"ன்","m":"ம்","p":"ப்","b":"ப்",
-                  "r":"ர்","l":"ல்","v":"வ்","w":"வ்","y":"ய்","h":"ஹ்",
-                  "f":"ஃப்","z":"ஸ்","c":"க்","q":"க்","x":"க்ஸ்"}
-          VOWELS = {"aa":"ஆ","ee":"ஈ","oo":"ஊ","ai":"ஐ","au":"ஔ",
-                    "a":"அ","i":"இ","u":"உ","e":"எ","o":"ஒ"}
+          WORDS = {'method':'மெத்தட்','next day':'நெக்ஸ்ட் டே','simple':'சிம்பிள்','phone':'போன்','alarm':'அலாரம்','focus':'ஃபோகஸ்','youtube':'யூடியூப்','video':'வீடியோ','timer':'டைமர்','study':'ஸ்டடி','practice':'பிராக்டிஸ்','important':'இம்பார்ட்டன்ட்','daily':'டெய்லி','time':'டைம்','task':'டாஸ்க்','success':'சக்சஸ்','goal':'கோல்','plan':'பிளான்','step':'ஸ்டெப்','steps':'ஸ்டெப்ஸ்','day':'டே','morning':'மார்னிங்','night':'நைட்','water':'வாட்டர்','minutes':'மினிட்ஸ்','minute':'மினிட்','second':'செகண்ட்','seconds':'செகண்ட்ஸ்','notification':'நோட்டிபிகேஷன்','password':'பாஸ்வேர்ட்','successfully':'சக்சஸ்ஃபுல்லி'}
+          CONS={'ch':'ச்','sh':'ஷ்','th':'த்','dh':'த்','ph':'ஃப்','kh':'க்','ng':'ங்','ny':'ஞ்','k':'க்','g':'க்','s':'ஸ்','j':'ஜ்','t':'ட்','d':'ட்','n':'ன்','m':'ம்','p':'ப்','b':'ப்','r':'ர்','l':'ல்','v':'வ்','w':'வ்','y':'ய்','h':'ஹ்','f':'ஃப்','z':'ஸ்','c':'க்','q':'க்','x':'க்ஸ்'}
+          VOWELS={'aa':'ஆ','ee':'ஈ','oo':'ஊ','ai':'ஐ','au':'ஔ','a':'அ','i':'இ','u':'உ','e':'எ','o':'ஒ'}
           def translit(word):
-              w=word.lower()
-              if w in WORDS: return WORDS[w]
-              out=[]; i=0
-              keys=sorted([*CONS,*VOWELS],key=len,reverse=True)
-              while i<len(w):
-                  k=next((x for x in keys if w.startswith(x,i)),None)
-                  if k:
-                      out.append(CONS.get(k,VOWELS.get(k,"")))
-                      i+=len(k)
+              low=word.lower()
+              if low in WORDS: return WORDS[low]
+              out=[]; i=0; keys=sorted([*CONS,*VOWELS],key=len,reverse=True)
+              while i<len(low):
+                  key=next((k for k in keys if low.startswith(k,i)),None)
+                  if key: out.append(CONS.get(key,VOWELS.get(key,''))); i+=len(key)
                   else: i+=1
-              return "".join(out) or word
-          def make_voice_text(source):
-              for phrase in sorted((x for x in WORDS if " " in x),key=len,reverse=True):
-                  source=re.sub(r"(?i)\b"+re.escape(phrase)+r"\b",WORDS[phrase],source)
-              return re.sub(r"\b[A-Za-z][A-Za-z0-9'-]*\b",
-                            lambda m: translit(m.group(0)),source)
+              return ''.join(out) or word
+          def spoken_text(source):
+              rows=[line for line in source.splitlines() if not re.match(r'^\s*\[(?:INTRO|METHOD\s*\d+)\s*:?.*\]\s*$',line,re.I)]
+              source='\n'.join(rows)
+              for phrase in sorted((x for x in WORDS if ' ' in x),key=len,reverse=True): source=re.sub(r'(?i)\b'+re.escape(phrase)+r'\b',WORDS[phrase],source)
+              return re.sub(r'\b[A-Za-z][A-Za-z0-9\'-]*\b',lambda m:translit(m.group(0)),source)
           async def main():
-              spoken=make_voice_text(os.environ["VIDEO_SCRIPT"])
-              if not spoken.strip(): raise SystemExit("Tamil voice text is empty")
-              await edge_tts.Communicate(spoken,"ta-IN-ValluvarNeural").save("youtube-voice.mp3")
-              print("Tamil-only narration generated; source script stays unchanged.")
+              spoken=spoken_text(os.environ['VIDEO_SCRIPT']).strip()
+              if not spoken: raise SystemExit('No narration text remains after removing section headings.')
+              last=None
+              for attempt in range(1,5):
+                  try:
+                      await edge_tts.Communicate(spoken,'ta-IN-ValluvarNeural').save('youtube-voice.mp3')
+                      if not os.path.exists('youtube-voice.mp3') or os.path.getsize('youtube-voice.mp3')<1024: raise RuntimeError('TTS returned an empty audio file')
+                      print('Tamil voice generated:',os.path.getsize('youtube-voice.mp3'),'bytes'); return
+                  except Exception as exc:
+                      last=exc
+                      if attempt<4: print(f'TTS attempt {attempt}/4 failed: {type(exc).__name__}: {exc}; retrying',flush=True); time.sleep(attempt*3)
+              raise RuntimeError(f'Tamil TTS failed after 4 attempts: {last}')
           asyncio.run(main())
           PY
-
+          uv run --no-sync python /tmp/create_tamil_voice.py
       - name: Create reel batch JSON
         env:
           VIDEO_SUBJECT: ${{ inputs.video_subject }}
