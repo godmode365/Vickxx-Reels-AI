@@ -31,7 +31,7 @@ def find_clip(query,path,used_ids):
                     video_id='pixabay:'+str(hit.get('id',''))
                     files=hit.get('videos',{})
                     candidate=files.get('medium') or files.get('small') or files.get('large')
-                    if not candidate or not video_id.endswith(':') or video_id in used_ids: continue
+                    if not candidate or video_id.endswith(':') or video_id in used_ids: continue
                     if fetch(candidate['url'],path):
                         used_ids.add(video_id)
                         print(f'FOOTAGE OK — Pixabay unique clip {video_id}',flush=True)
